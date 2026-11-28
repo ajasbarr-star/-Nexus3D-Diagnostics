@@ -19,6 +19,11 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.filled.Logout
+import androidx.compose.material.icons.Icons
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,6 +61,7 @@ fun CloudAccountScreen(
     var secondsLeft by remember { mutableIntStateOf(0) }
     var adminStatus by remember { mutableStateOf<OwnerAdminStatus?>(null) }
     var setupCode by remember { mutableStateOf("") }
+    var showSignOutConfirmation by remember { mutableStateOf(false) }
 
     LaunchedEffect(enrollment?.expiresAt) {
         val expiry = enrollment?.expiresAt ?: return@LaunchedEffect
@@ -296,17 +302,36 @@ fun CloudAccountScreen(
                     }
                 }
 
-                OutlinedButton(
-                    enabled = !busy,
-                    onClick = {
-                        repository.signOut()
-                        signedIn = false
-                        enrollment = null
-                        adminStatus = null
-                        message = "Signed out."
-                        onSignOut()
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    IconButton(
+                        enabled = !busy,
+                        onClick = { showSignOutConfirmation = true },
+                        modifier = Modifier.padding(top = 4.dp)
+                    ) {
+                        Icon(Icons.Filled.Logout, contentDescription = "Sign out of Owner Admin account", tint = MaterialTheme.colorScheme.error)
                     }
-                ) { Text("Sign Out") }
+                }
+                if (showSignOutConfirmation) {
+                    AlertDialog(
+                        onDismissRequest = { showSignOutConfirmation = false },
+                        title = { Text("Sign out?") },
+                        text = { Text("You will be signed out of this Diagnostics account on this device.") },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                showSignOutConfirmation = false
+                                repository.signOut()
+                                signedIn = false
+                                enrollment = null
+                                adminStatus = null
+                                message = "Signed out."
+                                onSignOut()
+                            }) { Text("Sign Out") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showSignOutConfirmation = false }) { Text("Cancel") }
+                        }
+                    )
+                }
             }
 
             if (busy) CircularProgressIndicator()
