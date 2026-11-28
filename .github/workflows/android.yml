@@ -12,6 +12,7 @@ on:
       - repair/accurate-apk-connection-status
       - repair/diagnostics-security-hardening-20261128
       - repair/ipc-migration-consent
+      - repair/build326-from-build325-baseline
   pull_request:
     branches:
       - feature/automatic-device-release-beta-management
