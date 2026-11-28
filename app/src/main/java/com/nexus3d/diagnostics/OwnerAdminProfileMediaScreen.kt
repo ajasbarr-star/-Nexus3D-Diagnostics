@@ -25,6 +25,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material.icons.Icons
@@ -61,6 +62,7 @@ fun OwnerAdminProfileMediaScreen(onClose: () -> Unit = {}) {
     var coverX by remember { mutableStateOf(0f) }
     var coverY by remember { mutableStateOf(0f) }
     var target by remember { mutableStateOf("profile") }
+    var adminDisplayName by remember { mutableStateOf(preferences.getString("admin_display_name", "") ?: "") }
 
     val galleryPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
@@ -165,6 +167,17 @@ fun OwnerAdminProfileMediaScreen(onClose: () -> Unit = {}) {
         }
 
         Text("OWNER ADMIN", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        OutlinedTextField(
+            value = adminDisplayName,
+            onValueChange = {
+                adminDisplayName = it
+                preferences.edit().putString("admin_display_name", it).apply()
+            },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Admin Name") },
+            placeholder = { Text("Enter display name") },
+            singleLine = true
+        )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             Button(onClick = { target = "profile"; galleryPicker.launch(arrayOf("image/*")) }) {
                 Text(if (profileSource == null && profilePhoto == null) "Add Profile Photo" else "Change Profile Photo")
