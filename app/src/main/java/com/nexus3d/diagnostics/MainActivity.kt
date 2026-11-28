@@ -42,6 +42,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.Icons
+import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
@@ -198,12 +203,8 @@ internal fun DiagnosticsHome(database: DiagnosticsDatabase, cloudAccountReposito
                     )
                 }
                 if (screen == DiagnosticsScreen.HOME) {
-                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement=Arrangement.spacedBy(14.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
-                            OutlinedButton(onClick={rightOpen=false; leftOpen=true}) { Text("☰ Tools") }
-                            Text("Nexus3D Diagnostics", style=MaterialTheme.typography.titleLarge)
-                            OutlinedButton(onClick={leftOpen=false; rightOpen=true}) { Text("Manage ⋮") }
-                        }
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start=16.dp,end=16.dp,top=76.dp,bottom=16.dp), verticalArrangement=Arrangement.spacedBy(14.dp)) {
+                        Text("Nexus3D Diagnostics", style=MaterialTheme.typography.titleLarge, modifier=Modifier.fillMaxWidth())
                         Text("OFFLINE-FIRST DIAGNOSTIC WORKSPACE", style=MaterialTheme.typography.labelSmall, color=MaterialTheme.colorScheme.secondary)
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                             SummaryCard("Events",events.size.toString(),Modifier.weight(1f))
@@ -273,16 +274,31 @@ internal fun DiagnosticsHome(database: DiagnosticsDatabase, cloudAccountReposito
                     }
                 }
 
+                if (screen == DiagnosticsScreen.HOME && !leftOpen && !rightOpen) {
+                    Row(Modifier.fillMaxWidth().align(Alignment.TopCenter).padding(horizontal = 8.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { rightOpen = false; leftOpen = true }, modifier = Modifier.size(48.dp)) {
+                            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant, border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline), modifier = Modifier.size(40.dp)) {
+                                Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Menu, contentDescription = "Open Left Drawer", tint = MaterialTheme.colorScheme.primary) }
+                            }
+                        }
+                        IconButton(onClick = { leftOpen = false; rightOpen = true }, modifier = Modifier.size(48.dp)) {
+                            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant, border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline), modifier = Modifier.size(40.dp)) {
+                                Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Settings, contentDescription = "Open Right Drawer", tint = MaterialTheme.colorScheme.primary) }
+                            }
+                        }
+                    }
+                }
+
                 if(leftOpen || rightOpen) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha=0.62f)).clickable{leftOpen=false;rightOpen=false})
 
                 AnimatedVisibility(leftOpen,Modifier.align(Alignment.CenterStart),enter=slideInHorizontally(initialOffsetX={-it})+fadeIn(),exit=slideOutHorizontally(targetOffsetX={-it})+fadeOut()) {
-                    Column(Modifier.widthIn(max=340.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surface,RoundedCornerShape(topEnd=20.dp,bottomEnd=20.dp)).border(1.dp,MaterialTheme.colorScheme.outline,RoundedCornerShape(topEnd=20.dp,bottomEnd=20.dp)).verticalScroll(rememberScrollState()).padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
-                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+                    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).verticalScroll(rememberScrollState()).padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically) {
+                            IconButton(onClick={leftOpen=false}, modifier=Modifier.size(48.dp)) { Icon(Icons.Filled.ArrowBack, contentDescription="Return to MainPanel") }
                             Text("NAVIGATION & REPORTS",style=MaterialTheme.typography.titleMedium)
-                            TextButton(onClick={leftOpen=false}){Text("Close ✕")}
                         }
                         DrawerSection("Admin Profile","Permanent Owner Admin account and enrollment",leftExpanded=="Admin Profile",{leftExpanded=if(leftExpanded=="Admin Profile")"" else "Admin Profile"}) {
-                            OwnerAdminProfileMediaScreen()
+                            OwnerAdminProfileMediaScreen(onClose = { leftExpanded = "" })
                             CloudAccountScreen(cloudAccountRepository,onBack={},inline=true,onSignOut=onSignOut)
                         }
                         DrawerSection("Device Inventory","Registered Nexus3D Editor installations",leftExpanded=="Device Inventory",{leftExpanded=if(leftExpanded=="Device Inventory")"" else "Device Inventory"}) {
@@ -322,10 +338,10 @@ internal fun DiagnosticsHome(database: DiagnosticsDatabase, cloudAccountReposito
                 }
 
                 AnimatedVisibility(rightOpen,Modifier.align(Alignment.CenterEnd),enter=slideInHorizontally(initialOffsetX={it})+fadeIn(),exit=slideOutHorizontally(targetOffsetX={it})+fadeOut()) {
-                    Column(Modifier.widthIn(max=340.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surface,RoundedCornerShape(topStart=20.dp,bottomStart=20.dp)).border(1.dp,MaterialTheme.colorScheme.outline,RoundedCornerShape(topStart=20.dp,bottomStart=20.dp)).verticalScroll(rememberScrollState()).padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
-                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+                    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).verticalScroll(rememberScrollState()).padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically) {
+                            IconButton(onClick={rightOpen=false}, modifier=Modifier.size(48.dp)) { Icon(Icons.Filled.ArrowBack, contentDescription="Return to MainPanel") }
                             Text("SYSTEM & MANAGEMENT",style=MaterialTheme.typography.titleMedium)
-                            TextButton(onClick={rightOpen=false}){Text("Close ✕")}
                         }
                         DrawerSection("ZIP Records","Import, export and inspect archives",rightExpanded=="ZIP Records",{rightExpanded=if(rightExpanded=="ZIP Records")"" else "ZIP Records"}) {
                             ZipRecordsScreen(database,onBack={},inline=true)
