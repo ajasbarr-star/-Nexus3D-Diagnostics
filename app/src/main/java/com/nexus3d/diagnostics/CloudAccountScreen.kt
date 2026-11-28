@@ -19,6 +19,11 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.filled.Logout
+import androidx.compose.material.icons.Icons
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,7 +46,8 @@ import java.time.Instant
 fun CloudAccountScreen(
     repository: SupabaseAccountRepository,
     onBack: () -> Unit,
-    inline: Boolean = false
+    inline: Boolean = false,
+    onSignOut: () -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
@@ -53,6 +59,9 @@ fun CloudAccountScreen(
     var errorMessage by remember { mutableStateOf("") }
     var enrollment by remember { mutableStateOf<EnrollmentCode?>(null) }
     var secondsLeft by remember { mutableIntStateOf(0) }
+    var adminStatus by remember { mutableStateOf<OwnerAdminStatus?>(null) }
+    var setupCode by remember { mutableStateOf("") }
+    var showSignOutConfirmation by remember { mutableStateOf(false) }
 
     LaunchedEffect(enrollment?.expiresAt) {
         val expiry = enrollment?.expiresAt ?: return@LaunchedEffect
@@ -66,12 +75,30 @@ fun CloudAccountScreen(
         }
     }
 
+    LaunchedEffect(signedIn) {
+        if (signedIn) {
+            busy = true
+            errorMessage = ""
+            try {
+                adminStatus = repository.fetchOwnerAdminStatus()
+            } catch (error: Exception) {
+                adminStatus = null
+                errorMessage = error.message ?: "Unable to verify Owner Admin registration."
+            } finally {
+                busy = false
+            }
+        } else {
+            adminStatus = null
+            setupCode = ""
+        }
+    }
+
     Surface(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(if (inline) Modifier else Modifier.fillMaxSize())
-                .verticalScroll(rememberScrollState())
+                .then(if (inline) Modifier else Modifier.verticalScroll(rememberScrollState()))
                 .padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -140,34 +167,120 @@ fun CloudAccountScreen(
                         }
                     ) { Text("Create Account") }
                 }
+                OutlinedButton(
+                    enabled = !busy && email.contains("@"),
+                    onClick = {
+                        busy = true
+                        errorMessage = ""
+                        message = ""
+                        scope.launch {
+                            try {
+                                message = repository.resendSignupConfirmation(email)
+                            } catch (error: Exception) {
+                                errorMessage = error.message ?: "Unable to request a confirmation email."
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    }
+                ) { Text("Resend Confirmation Email") }
                 Text(
-                    "Use an email address you can access. Password must be at least 6 characters.",
+                    "If this email already has an account, use Sign In. If it is not verified yet, request another confirmation email. Password must be at least 6 characters.",
                     style = MaterialTheme.typography.bodySmall
                 )
             } else {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Workspace connected", style = MaterialTheme.typography.titleMedium)
-                        Text("This Diagnostics app is signed in. Generate a one-time code to pair your Nexus3D APK.")
-                        Button(
-                            enabled = !busy,
-                            onClick = {
-                                busy = true
-                                errorMessage = ""
-                                message = ""
-                                scope.launch {
-                                    try {
-                                        enrollment = repository.createEnrollmentCode()
-                                        secondsLeft = enrollment?.expiresInSeconds ?: 600
-                                        message = "Enrollment code generated. Enter it in Nexus3D APK."
-                                    } catch (error: Exception) {
-                                        errorMessage = error.message ?: "Unable to generate enrollment code."
-                                    } finally {
-                                        busy = false
-                                    }
+                when {
+                    adminStatus == null -> {
+                        Text(
+                            "Checking secure Owner Admin registration…",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                    adminStatus?.registered == true -> {
+                        val status = adminStatus!!
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("OWNER ADMIN", style = MaterialTheme.typography.titleMedium)
+                                Text("Permanent Admin ID: ${status.adminId ?: "Unavailable"}")
+                                Text("Role: ${status.role ?: "owner_admin"}")
+                                Text("Status: ${status.status ?: "unknown"}")
+                                if (status.status == "active") {
+                                    Text("Owner Admin registration is verified. You can now pair Nexus3D Editor installations.")
+                                    Button(
+                                        enabled = !busy,
+                                        onClick = {
+                                            busy = true
+                                            errorMessage = ""
+                                            message = ""
+                                            scope.launch {
+                                                try {
+                                                    enrollment = repository.createEnrollmentCode()
+                                                    secondsLeft = enrollment?.expiresInSeconds ?: 600
+                                                    message = "Enrollment code generated. Enter it in Nexus3D APK."
+                                                } catch (error: Exception) {
+                                                    errorMessage = error.message ?: "Unable to generate enrollment code."
+                                                } finally {
+                                                    busy = false
+                                                }
+                                            }
+                                        }
+                                    ) { Text("＋  Generate Enrollment Code") }
+                                } else {
+                                    Text(
+                                        "This Owner Admin account is locked. Enrollment and Admin actions are disabled.",
+                                        color = MaterialTheme.colorScheme.error
+                                    )
                                 }
                             }
-                        ) { Text("＋  Generate Enrollment Code") }
+                        }
+                    }
+                    adminStatus?.eligible == true -> {
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("OWNER ADMIN REGISTRATION", style = MaterialTheme.typography.titleMedium)
+                                Text("Verified email confirmed. Enter the one-time Admin Setup Code to claim the permanent Owner Admin ID.")
+                                OutlinedTextField(
+                                    value = setupCode,
+                                    onValueChange = { setupCode = it },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    label = { Text("One-Time Admin Setup Code") },
+                                    visualTransformation = PasswordVisualTransformation(),
+                                    singleLine = true
+                                )
+                                Button(
+                                    enabled = !busy && setupCode.trim().length >= 20,
+                                    onClick = {
+                                        busy = true
+                                        errorMessage = ""
+                                        message = ""
+                                        scope.launch {
+                                            try {
+                                                adminStatus = repository.registerOwnerAdmin(setupCode)
+                                                setupCode = ""
+                                                message = "Permanent Owner Admin registration completed."
+                                            } catch (error: Exception) {
+                                                errorMessage = error.message ?: "Owner Admin registration failed."
+                                            } finally {
+                                                busy = false
+                                            }
+                                        }
+                                    }
+                                ) { Text("Complete Owner Admin Registration") }
+                            }
+                        }
+                    }
+                    else -> {
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Owner Admin access restricted", style = MaterialTheme.typography.titleMedium)
+                                if (adminStatus?.emailVerified == false) {
+                                    Text("Verify this account's email address first, then sign in again.")
+                                } else {
+                                    Text("This verified account is not authorized for the permanent Owner Admin role.")
+                                }
+                                Text("Regular sign-in does not grant Admin access or permission to generate enrollment codes.")
+                            }
+                        }
                     }
                 }
 
@@ -180,10 +293,7 @@ fun CloudAccountScreen(
                                 else "This code has expired. Generate a new one.",
                                 color = if (secondsLeft > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
                             )
-                            Text(
-                                code.code,
-                                style = MaterialTheme.typography.titleMedium
-                            )
+                            Text(code.code, style = MaterialTheme.typography.titleMedium)
                             Button(
                                 enabled = secondsLeft > 0,
                                 onClick = { clipboard.setText(AnnotatedString(code.code)); message = "Enrollment code copied." }
@@ -192,15 +302,36 @@ fun CloudAccountScreen(
                     }
                 }
 
-                OutlinedButton(
-                    enabled = !busy,
-                    onClick = {
-                        repository.signOut()
-                        signedIn = false
-                        enrollment = null
-                        message = "Signed out."
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    IconButton(
+                        enabled = !busy,
+                        onClick = { showSignOutConfirmation = true },
+                        modifier = Modifier.padding(top = 4.dp)
+                    ) {
+                        Icon(Icons.Filled.Logout, contentDescription = "Sign out of Owner Admin account", tint = MaterialTheme.colorScheme.error)
                     }
-                ) { Text("Sign Out") }
+                }
+                if (showSignOutConfirmation) {
+                    AlertDialog(
+                        onDismissRequest = { showSignOutConfirmation = false },
+                        title = { Text("Sign out?") },
+                        text = { Text("You will be signed out of this Diagnostics account on this device.") },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                showSignOutConfirmation = false
+                                repository.signOut()
+                                signedIn = false
+                                enrollment = null
+                                adminStatus = null
+                                message = "Signed out."
+                                onSignOut()
+                            }) { Text("Sign Out") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showSignOutConfirmation = false }) { Text("Cancel") }
+                        }
+                    )
+                }
             }
 
             if (busy) CircularProgressIndicator()
