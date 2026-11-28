@@ -27,7 +27,8 @@ class DiagnosticBridgeProvider : ContentProvider() {
             "nexus3d-diagnostics.db"
         ).addMigrations(
             DiagnosticsDatabase.MIGRATION_1_2,
-            DiagnosticsDatabase.MIGRATION_2_3
+            DiagnosticsDatabase.MIGRATION_2_3,
+            DiagnosticsDatabase.MIGRATION_3_4
         )
             .build()
     }
