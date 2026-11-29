@@ -112,6 +112,7 @@ fun DeviceInventoryScreen(
                 var apkExpanded by remember(deviceExpandedKey) { mutableStateOf(false) }
                 var reportsExpanded by remember(deviceExpandedKey) { mutableStateOf(false) }
                 val online = isDevicePresenceOnline(device.presenceState, device.lastActiveAt)
+                val installationUniqueCode = deviceEvents.firstOrNull { it.uniqueCode.isNotBlank() }?.uniqueCode ?: "Not received yet"
                 val registered = device.status.equals("active", ignoreCase = true)
                 val latestUpdate = device.versionHistory.firstOrNull()
                 val previousUpdate = device.versionHistory.drop(1).firstOrNull()
@@ -129,6 +130,7 @@ fun DeviceInventoryScreen(
                     ) {
                         InventoryCollapsePanel("Device Info", "Hardware and installation identity", infoExpanded, { infoExpanded = !infoExpanded }) {
                             Text("Device ID No.: ${device.id}")
+                            Text("Unique Code: ${installationUniqueCode}")
                             Text("Manufacturer / Model: ${listOf(device.manufacturer, device.model).filter { it.isNotBlank() }.joinToString(" ").ifBlank { "Not reported" }}")
                             Text("Android Version: ${device.androidVersion.ifBlank { "Not reported" }}")
                             Text("CPU: ${device.cpuInfo.ifBlank { "Not reported" }}")
@@ -144,6 +146,7 @@ fun DeviceInventoryScreen(
                             Text("Installation Device Time: ${formatInstallationDate(device.installationDate)}")
                             Text("Apk Version: ${device.appVersion}")
                             Text("Apk Build No.: ${device.buildNumber?.toString() ?: "—"}")
+                            Text("Unique Code: ${installationUniqueCode}")
                             // Test APK workflow maps GitHub run numbers to product build numbers with a +477 offset.
                             Text("GitHub Action Run No.: ${device.buildNumber?.minus(477L)?.takeIf { it > 0L }?.toString() ?: "—"}")
                             Text("New Update Version: ${latestUpdate?.let { formatVersionEvent(it) } ?: "Not recorded"}")
@@ -173,6 +176,8 @@ fun DeviceInventoryScreen(
                                                 Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                                     Text(event.title, style = MaterialTheme.typography.titleSmall)
                                                     Text("${event.source} • ${event.severity}", style = MaterialTheme.typography.labelSmall)
+                                                    Text("Device ID: ${event.deviceId}", style = MaterialTheme.typography.labelSmall)
+                                                    Text("Unique Code: ${event.uniqueCode.ifBlank { "Not supplied" }}", style = MaterialTheme.typography.labelSmall)
                                                     Text(formatDeviceEventTimestamp(event.createdAtEpochMs), style = MaterialTheme.typography.labelSmall)
                                                 }
                                             }
