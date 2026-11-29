@@ -29,6 +29,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.flowOf
+import androidx.compose.runtime.collectAsState
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -36,6 +38,7 @@ import java.util.Locale
 @Composable
 fun DeviceInventoryScreen(
     repository: SupabaseAccountRepository,
+    database: DiagnosticsDatabase? = null,
     onBack: () -> Unit,
     onOpenCloudAccount: () -> Unit,
     inline: Boolean = false,
@@ -49,6 +52,11 @@ fun DeviceInventoryScreen(
     var cloudInventoryConnected by remember { mutableStateOf(false) }
     var bridgeConnectedDeviceId by remember { mutableStateOf("") }
     var bridgeLastConnectedAt by remember { mutableStateOf(0L) }
+    var bridgeLastRecordId by remember { mutableStateOf(0L) }
+    var bridgeAuthenticated by remember { mutableStateOf(false) }
+    val localRegistrations by remember(database) {
+        database?.deviceRegistrationDao()?.observeAll() ?: flowOf<List<DeviceRegistration>>(emptyList())
+    }.collectAsState(initial = emptyList())
     var listExpanded by remember { mutableStateOf(true) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -77,6 +85,8 @@ fun DeviceInventoryScreen(
             val bridgePrefs = context.getSharedPreferences("nexus3d_diagnostics_bridge", android.content.Context.MODE_PRIVATE)
             bridgeConnectedDeviceId = bridgePrefs.getString("last_device_id", "").orEmpty()
             bridgeLastConnectedAt = bridgePrefs.getLong("last_connected_at", 0L)
+            bridgeLastRecordId = bridgePrefs.getLong("last_device_record_id", 0L)
+            bridgeAuthenticated = bridgePrefs.getBoolean("last_auth_verified", false)
             delay(5_000L)
         }
     }
@@ -119,9 +129,13 @@ fun DeviceInventoryScreen(
                 var apkExpanded by remember(deviceExpandedKey) { mutableStateOf(false) }
                 var reportsExpanded by remember(deviceExpandedKey) { mutableStateOf(false) }
                 val online = isDevicePresenceOnline(device.presenceState, device.lastActiveAt)
-                val diagnosticsBridgeConnected = bridgeConnectedDeviceId.equals(device.id, ignoreCase = true) &&
-                    bridgeLastConnectedAt > 0L && System.currentTimeMillis() - bridgeLastConnectedAt <= 90_000L
-                val installationUniqueCode = deviceEvents.firstOrNull { it.uniqueCode.isNotBlank() }?.uniqueCode ?: "Not received yet"
+                val localRegistration = localRegistrations.firstOrNull { it.deviceId.equals(device.id, ignoreCase = true) }
+                val diagnosticsBridgeConnected = bridgeAuthenticated &&
+                    bridgeConnectedDeviceId.equals(device.id, ignoreCase = true) &&
+                    bridgeLastRecordId > 0L && localRegistration?.id == bridgeLastRecordId &&
+                    bridgeLastConnectedAt > 0L && System.currentTimeMillis() - bridgeLastConnectedAt <= 75_000L
+                val installationUniqueCode = deviceEvents.firstOrNull { it.uniqueCode.isNotBlank() }?.uniqueCode
+                    ?: if (localRegistration != null) "RECEIVED & VERIFIED" else "NOT RECEIVED YET"
                 val registered = device.status.equals("active", ignoreCase = true)
                 val latestUpdate = device.versionHistory.firstOrNull()
                 val previousUpdate = device.versionHistory.drop(1).firstOrNull()
@@ -138,8 +152,9 @@ fun DeviceInventoryScreen(
                         onToggle = { nameExpanded = !nameExpanded }
                     ) {
                         InventoryCollapsePanel("Device Info", "Hardware and installation identity", infoExpanded, { infoExpanded = !infoExpanded }) {
-                            Text("Device ID No.: ${device.id}")
-                            Text("Unique Code: ${installationUniqueCode}")
+                            Text("Nexus3D Unique ID No.: ${device.id}")
+                            Text("Nexus3D Unique Code: ${installationUniqueCode}")
+                            Text("Nexus3D APK Diagnostics Record ID: ${localRegistration?.id?.toString() ?: "NOT RECEIVED YET"}")
                             Text("Manufacturer / Model: ${listOf(device.manufacturer, device.model).filter { it.isNotBlank() }.joinToString(" ").ifBlank { "Not reported" }}")
                             Text("Android Version: ${device.androidVersion.ifBlank { "Not reported" }}")
                             Text("CPU: ${device.cpuInfo.ifBlank { "Not reported" }}")
@@ -155,7 +170,9 @@ fun DeviceInventoryScreen(
                             Text("Installation Device Time: ${formatInstallationDate(device.installationDate)}")
                             Text("Apk Version: ${device.appVersion}")
                             Text("Apk Build No.: ${device.buildNumber?.toString() ?: "—"}")
-                            Text("Unique Code: ${installationUniqueCode}")
+                            Text("Nexus3D Unique ID No.: ${device.id}")
+                            Text("Nexus3D Unique Code: ${installationUniqueCode}")
+                            Text("Nexus3D APK Diagnostics Record ID: ${localRegistration?.id?.toString() ?: "NOT RECEIVED YET"}")
                             // Test APK workflow maps GitHub run numbers to product build numbers with a +477 offset.
                             Text("GitHub Action Run No.: ${device.buildNumber?.minus(477L)?.takeIf { it > 0L }?.toString() ?: "—"}")
                             Text("New Update Version: ${latestUpdate?.let { formatVersionEvent(it) } ?: "Not recorded"}")
