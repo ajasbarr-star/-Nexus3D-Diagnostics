@@ -147,6 +147,14 @@ fun DeviceInventoryScreen(
                     ) {
                         InventoryCollapsePanel("Device Info", "Hardware and installation identity", infoExpanded, { infoExpanded = !infoExpanded }) {
                             Text("Nexus3D Unique ID No.: ${device.id}")
+                            OutlinedButton(onClick = {
+                                val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                                    as android.content.ClipboardManager
+                                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Nexus3D Device ID", device.id))
+                                recoveryMessage = "Device ID copied. Paste it into the Editor Restore Existing Device screen."
+                            }) {
+                                Text("Copy Device ID")
+                            }
                             Text("Nexus3D Unique Code: ${installationUniqueCode}")
                             Text("Nexus3D APK Diagnostics Record ID: ${localRegistration?.id?.toString() ?: "NOT RECEIVED YET"}")
                             Text("Manufacturer / Model: ${listOf(device.manufacturer, device.model).filter { it.isNotBlank() }.joinToString(" ").ifBlank { "Not reported" }}")
