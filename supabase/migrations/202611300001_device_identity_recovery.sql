@@ -44,7 +44,7 @@ returns void
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 begin
   if p_device_id is null or p_installation_id is null then
     raise exception 'invalid_installation_audit_request' using errcode = '22023';
@@ -64,7 +64,7 @@ begin
     p_device_id, p_installation_id, null, 'new_installation_registered'
   );
 end;
-$;
+$$;
 
 revoke all on function public.record_nexus3d_new_installation(uuid, uuid)
   from public, anon, authenticated;
