@@ -45,15 +45,28 @@ Deno.serve(async (req: Request) => {
   const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
   const { data: owner, error: ownerError } = await admin
     .from("nexus3d_admin_accounts")
-    .select("id,status")
+    .select("id,role,status")
     .eq("auth_user_id", user.id)
     .maybeSingle();
   if (ownerError) {
     console.error("recovery_owner_lookup_failed", ownerError);
     return jsonResponse({ error: "recovery_authorization_unavailable" }, 500);
   }
-  if (!owner || owner.status !== "active") {
+  if (!owner || owner.role !== "owner_admin" || owner.status !== "active") {
     return jsonResponse({ error: "active_owner_admin_required" }, 403);
+  }
+
+  const { data: consent, error: consentError } = await admin
+    .from("nexus3d_admin_consents")
+    .select("consent_version,accepted_at")
+    .eq("auth_user_id", user.id)
+    .maybeSingle();
+  if (consentError) {
+    console.error("recovery_consent_lookup_failed", consentError);
+    return jsonResponse({ error: "recovery_authorization_unavailable" }, 500);
+  }
+  if (!consent?.accepted_at || consent.consent_version !== "2026-11-27-v1") {
+    return jsonResponse({ error: "owner_admin_consent_required" }, 403);
   }
 
   const grant = randomHex();
