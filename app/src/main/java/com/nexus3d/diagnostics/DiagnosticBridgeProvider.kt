@@ -43,8 +43,9 @@ class DiagnosticBridgeProvider : ContentProvider() {
             throw SecurityException("Only the signed Nexus3D Editor Test APK may submit diagnostic events")
         }
 
-        val deviceId = extras?.getString("deviceId")?.trim().orEmpty()
-        val uniqueCode = extras?.getString("uniqueCode")?.trim().orEmpty()
+        val arguments = extras ?: reject("Missing IPC arguments")
+        val deviceId = arguments.getString("deviceId")?.trim().orEmpty()
+        val uniqueCode = arguments.getString("uniqueCode")?.trim().orEmpty()
         if (!isUuid(deviceId)) reject("Invalid or missing installation Device ID")
         if (!isUniqueCode(uniqueCode)) reject("Missing or invalid installation Unique Code")
 
@@ -75,7 +76,7 @@ class DiagnosticBridgeProvider : ContentProvider() {
             }
         }
 
-        val payload = extras.getString("eventsJson")
+        val payload = arguments.getString("eventsJson")
             ?: reject("Missing diagnostic event payload")
         if (payload.length > MAX_PAYLOAD_CHARS) reject("Diagnostic batch exceeds the payload limit")
 
