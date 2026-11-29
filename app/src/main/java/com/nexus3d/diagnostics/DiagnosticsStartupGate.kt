@@ -51,7 +51,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
-private enum class StartupStage { AUTH, CONSENT, SETUP_CODE, ADMIN_ID, DASHBOARD }
+private enum class StartupStage { AUTH, LOCAL_MONITOR, CONSENT, SETUP_CODE, ADMIN_ID, DASHBOARD }
 
 @Composable
 fun DiagnosticsStartupGate(database: DiagnosticsDatabase, repository: SupabaseAccountRepository) {
@@ -312,6 +312,13 @@ fun DiagnosticsStartupGate(database: DiagnosticsDatabase, repository: SupabaseAc
                             Text(if (registerMode) "Already registered? Sign in" else "First-time Owner Admin? Register")
                         }
                         Text("Registration is restricted by the server to the configured Owner Admin Gmail and the one-time setup code.", style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton(
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { stage = StartupStage.LOCAL_MONITOR }
+                    ) {
+                        Text("OPEN LOCAL DEVICE MONITOR (OFFLINE)")
+                    }
                     }
                     if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.primary)
                     if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
@@ -386,6 +393,10 @@ fun DiagnosticsStartupGate(database: DiagnosticsDatabase, repository: SupabaseAc
                     Text("This ID belongs to the Diagnostics Owner Admin account and is separate from all Nexus3D Editor Device IDs.")
                     Button(enabled = status?.adminId?.isNotBlank() == true, onClick = { stage = StartupStage.DASHBOARD }) { Text("Continue to Main Dashboard") }
                 }
+                StartupStage.LOCAL_MONITOR -> LocalDeviceMonitorScreen(
+                    database = database,
+                    onBack = { stage = StartupStage.AUTH }
+                )
                 StartupStage.DASHBOARD -> Box(Modifier.fillMaxSize()) {
                     DiagnosticsHome(database, repository, onSignOut = {
                         clearSessionSafely()
