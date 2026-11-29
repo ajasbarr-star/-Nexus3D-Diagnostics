@@ -25,6 +25,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -46,7 +47,10 @@ fun DeviceInventoryScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var loaded by remember { mutableStateOf(false) }
     var cloudInventoryConnected by remember { mutableStateOf(false) }
+    var bridgeConnectedDeviceId by remember { mutableStateOf("") }
+    var bridgeLastConnectedAt by remember { mutableStateOf(0L) }
     var listExpanded by remember { mutableStateOf(true) }
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     fun refresh() {
@@ -70,7 +74,10 @@ fun DeviceInventoryScreen(
     LaunchedEffect(Unit) {
         while (true) {
             refresh()
-            delay(15_000L)
+            val bridgePrefs = context.getSharedPreferences("nexus3d_diagnostics_bridge", android.content.Context.MODE_PRIVATE)
+            bridgeConnectedDeviceId = bridgePrefs.getString("last_device_id", "").orEmpty()
+            bridgeLastConnectedAt = bridgePrefs.getLong("last_connected_at", 0L)
+            delay(5_000L)
         }
     }
 
@@ -112,6 +119,8 @@ fun DeviceInventoryScreen(
                 var apkExpanded by remember(deviceExpandedKey) { mutableStateOf(false) }
                 var reportsExpanded by remember(deviceExpandedKey) { mutableStateOf(false) }
                 val online = isDevicePresenceOnline(device.presenceState, device.lastActiveAt)
+                val diagnosticsBridgeConnected = bridgeConnectedDeviceId.equals(device.id, ignoreCase = true) &&
+                    bridgeLastConnectedAt > 0L && System.currentTimeMillis() - bridgeLastConnectedAt <= 90_000L
                 val installationUniqueCode = deviceEvents.firstOrNull { it.uniqueCode.isNotBlank() }?.uniqueCode ?: "Not received yet"
                 val registered = device.status.equals("active", ignoreCase = true)
                 val latestUpdate = device.versionHistory.firstOrNull()
@@ -153,7 +162,8 @@ fun DeviceInventoryScreen(
                             Text("Old Version: ${formatVersionEvent(previousUpdate)}")
                             Text("Registration: ${if (registered) "ACTIVE" else device.status.uppercase()}")
                             Text("Registration Method: ${device.registrationMethod}")
-                            Text("Connection: Editor APK ${if (online) "CONNECTED" else "DISCONNECTED"} • Cloud Inventory ${if (cloudInventoryConnected) "CONNECTED" else "DISCONNECTED"} • Diagnostics APK PRESENCE UNKNOWN")
+                            Text("Connection: Nexus3D Editor APK is ${if (diagnosticsBridgeConnected) "CONNECTED" else "DISCONNECTED"} to Nexus3D Diagnostics APK")
+                            Text("Cloud Inventory: ${if (cloudInventoryConnected) "CONNECTED" else "DISCONNECTED"} • Editor Cloud Presence: ${if (online) "ONLINE" else "OFFLINE"}")
                         }
                         InventoryCollapsePanel("Nexus3D User Reports", "${deviceEvents.size} report(s) from this device", reportsExpanded, { reportsExpanded = !reportsExpanded }) {
                             val reportGroups = listOf(
