@@ -7,9 +7,10 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [DiagnosticEvent::class], version = 5, exportSchema = true)
+@Database(entities = [DiagnosticEvent::class, DeviceRegistration::class], version = 6, exportSchema = true)
 abstract class DiagnosticsDatabase : RoomDatabase() {
     abstract fun eventDao(): DiagnosticEventDao
+    abstract fun deviceRegistrationDao(): DeviceRegistrationDao
 
     companion object {
         const val DATABASE_NAME = "nexus3d-diagnostics.db"
@@ -28,7 +29,8 @@ abstract class DiagnosticsDatabase : RoomDatabase() {
                 MIGRATION_1_2,
                 MIGRATION_2_3,
                 MIGRATION_3_4,
-                MIGRATION_4_5
+                MIGRATION_4_5,
+                MIGRATION_5_6
             ).build()
 
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -55,20 +57,10 @@ abstract class DiagnosticsDatabase : RoomDatabase() {
                         "  SELECT deviceId, eventId FROM diagnostic_events GROUP BY deviceId, eventId HAVING COUNT(*) > 1" +
                         ")"
                 )
-                // A real SQLite constraint is the final guard against races between
-                // IPC ingestion, ZIP imports, and background sync workers.
                 db.execSQL(
                     "CREATE UNIQUE INDEX IF NOT EXISTS index_diagnostic_events_deviceId_eventId " +
                         "ON diagnostic_events(deviceId, eventId)"
                 )
-            }
-        }
-        // Version 3 existed with two different index layouts in previously shipped APKs.
-        // Normalize both layouts to the current composite (deviceId, eventId) key without
-        // deleting or rewriting diagnostic event rows.
-        val MIGRATION_4_5 = object : Migration(4, 5) {
-            override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE diagnostic_events ADD COLUMN uniqueCode TEXT NOT NULL DEFAULT ''")
             }
         }
 
@@ -82,5 +74,32 @@ abstract class DiagnosticsDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE diagnostic_events ADD COLUMN uniqueCode TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
+        /** Add a durable one-to-one identity registry without touching legacy event rows. */
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS device_registrations (" +
+                        "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "deviceId TEXT NOT NULL, " +
+                        "uniqueCodeHash TEXT NOT NULL, " +
+                        "firstSeenAtEpochMs INTEGER NOT NULL, " +
+                        "lastSeenAtEpochMs INTEGER NOT NULL)"
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS index_device_registrations_deviceId " +
+                        "ON device_registrations(deviceId)"
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS index_device_registrations_uniqueCodeHash " +
+                        "ON device_registrations(uniqueCodeHash)"
+                )
+            }
+        }
     }
 }
