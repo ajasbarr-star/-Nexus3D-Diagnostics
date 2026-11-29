@@ -144,6 +144,8 @@ fun DeviceInventoryScreen(
                             Text("Installation Device Time: ${formatInstallationDate(device.installationDate)}")
                             Text("Apk Version: ${device.appVersion}")
                             Text("Apk Build No.: ${device.buildNumber?.toString() ?: "—"}")
+                            // Test APK workflow maps GitHub run numbers to product build numbers with a +477 offset.
+                            Text("GitHub Action Run No.: ${device.buildNumber?.minus(477L)?.takeIf { it > 0L }?.toString() ?: "—"}")
                             Text("New Update Version: ${latestUpdate?.let { formatVersionEvent(it) } ?: "Not recorded"}")
                             Text("Old Version: ${formatVersionEvent(previousUpdate)}")
                             Text("Registration: ${if (registered) "ACTIVE" else device.status.uppercase()}")
