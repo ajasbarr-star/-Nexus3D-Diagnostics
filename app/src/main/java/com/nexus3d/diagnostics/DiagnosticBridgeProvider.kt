@@ -33,7 +33,7 @@ class DiagnosticBridgeProvider : ContentProvider() {
 
     @Synchronized
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle {
-        if (method != "ingestBatch" && method != "ping") reject("Unsupported bridge method: $method")
+        if (method != "ingestBatch" && method != "ping" && method != "consumeRecoveryGrant") reject("Unsupported bridge method: $method")
         val appContext = requireNotNull(context)
         val callerUid = Binder.getCallingUid()
         val callerPackages = appContext.packageManager.getPackagesForUid(callerUid).orEmpty()
@@ -45,6 +45,33 @@ class DiagnosticBridgeProvider : ContentProvider() {
         }
 
         val arguments = extras ?: reject("Missing IPC arguments")
+        if (method == "consumeRecoveryGrant") {
+            val requestedDeviceId = arguments.getString("deviceId")?.trim().orEmpty()
+            if (!isUuid(requestedDeviceId)) reject("Invalid recovery Device ID")
+            val registration = runBlocking {
+                withContext(Dispatchers.IO) {
+                    database.deviceRegistrationDao().findByDeviceId(requestedDeviceId)
+                }
+            } ?: reject("This Diagnostics installation has no local recovery record for the selected Device ID.")
+            val uniqueCode = BridgeIdentityCrypto.decrypt(
+                registration.uniqueCodeIv,
+                registration.uniqueCodeCiphertext
+            ) ?: reject("The encrypted local Unique Code is unavailable; recovery is not possible from this Diagnostics installation.")
+            if (!uniqueCode.matches(Regex("(?i)^N3D-[0-9A-F]{32}$"))
+                || !constantTimeEquals(registration.uniqueCodeHash, sha256(uniqueCode))
+            ) {
+                reject("The local recovery identity failed integrity verification.")
+            }
+            val grant = DeviceRecoveryGrantStore.consume(appContext, requestedDeviceId)
+                ?: reject("No valid, unused recovery grant is prepared for this Device ID. Prepare a new grant in Device Inventory.")
+            return Bundle().apply {
+                putBoolean("ok", true)
+                putString("deviceId", requestedDeviceId)
+                putString("uniqueCode", uniqueCode)
+                putString("recoveryGrant", grant.value)
+                putLong("expiresAtEpochMs", grant.expiresAtEpochMs)
+            }
+        }
         val deviceId = arguments.getString("deviceId")?.trim().orEmpty()
         val uniqueCode = arguments.getString("uniqueCode")?.trim().orEmpty()
         if (!isUuid(deviceId)) reject("Invalid or missing installation Device ID")
