@@ -15,6 +15,7 @@ on:
       - repair/build326-from-build325-baseline
       - fix/receiver-ipc-ingest-observability-20261129
       - fix/github-action-run-labels-apk-info-20261129
+      - fix/diagnostics-unique-code-receiver-20261129
   pull_request:
     branches:
       - feature/automatic-device-release-beta-management
