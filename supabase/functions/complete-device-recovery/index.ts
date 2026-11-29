@@ -54,6 +54,10 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ error: "recovery_device_mismatch" }, 409);
   }
 
+  if (data[0].device_status !== "active") {
+    return jsonResponse({ error: "recovery_grant_expired" }, 410);
+  }
+
   return jsonResponse({
     ok: true,
     installationId: data[0].installation_id,
