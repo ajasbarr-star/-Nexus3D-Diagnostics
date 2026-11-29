@@ -112,3 +112,13 @@ jobs:
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: supabase functions deploy device-presence --project-ref "${{ secrets.SUPABASE_PROJECT_ID }}" --yes
+
+      - name: Deploy issue-device-recovery
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: supabase functions deploy issue-device-recovery --project-ref "${{ secrets.SUPABASE_PROJECT_ID }}" --yes
+
+      - name: Deploy complete-device-recovery
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: supabase functions deploy complete-device-recovery --project-ref "${{ secrets.SUPABASE_PROJECT_ID }}" --yes
