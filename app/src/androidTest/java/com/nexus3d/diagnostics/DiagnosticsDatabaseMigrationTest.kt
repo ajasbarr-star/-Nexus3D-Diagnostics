@@ -53,7 +53,7 @@ abstract class LegacyDiagnosticsDatabaseV4 : RoomDatabase() {
 @RunWith(AndroidJUnit4::class)
 class DiagnosticsDatabaseMigrationTest {
     @Test
-    fun build345DatabaseUpgradesToVersion6AndPreservesExistingEvents() {
+    fun build345DatabaseUpgradesToVersion7AndPreservesExistingEvents() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val databaseName = "diagnostics-migration-regression-${System.nanoTime()}.db"
 
@@ -83,7 +83,7 @@ class DiagnosticsDatabaseMigrationTest {
         val upgradedDatabase = DiagnosticsDatabase.open(context, databaseName)
         try {
             val migratedSqlite = upgradedDatabase.openHelper.writableDatabase
-            assertEquals("Room database must be upgraded to schema version 6", 6, migratedSqlite.version)
+            assertEquals("Room database must be upgraded to schema version 7", 7, migratedSqlite.version)
 
             migratedSqlite.query(
                 """
@@ -106,6 +106,12 @@ class DiagnosticsDatabaseMigrationTest {
             migratedSqlite.query("SELECT COUNT(*) FROM device_registrations").use { cursor ->
                 assertTrue(cursor.moveToFirst())
                 assertEquals("Migration must create an empty identity registry without inventing records", 0, cursor.getInt(0))
+            }
+            migratedSqlite.query("PRAGMA table_info(device_registrations)").use { cursor ->
+                val columns = mutableSetOf<String>()
+                while (cursor.moveToNext()) columns.add(cursor.getString(1))
+                assertTrue("Encrypted Unique Code IV column must exist", "uniqueCodeIv" in columns)
+                assertTrue("Encrypted Unique Code ciphertext column must exist", "uniqueCodeCiphertext" in columns)
             }
         } finally {
             upgradedDatabase.close()
