@@ -172,10 +172,12 @@ begin
   if not found then
     raise exception 'device_credential_missing' using errcode = 'P0001';
   end if;
+  if v_token.revoked_at is not null then
+    raise exception 'device_credential_revoked' using errcode = 'P0001';
+  end if;
 
   update public.device_tokens
-     set token_hash = p_new_token_hash,
-         revoked_at = null
+     set token_hash = p_new_token_hash
    where device_id = v_device.id;
 
   update public.devices
