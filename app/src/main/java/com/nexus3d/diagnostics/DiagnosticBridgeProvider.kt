@@ -248,8 +248,21 @@ class DiagnosticBridgeProvider : ContentProvider() {
     override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int = throw UnsupportedOperationException("Update is not supported")
 
     private fun reject(message: String): Nothing {
-        Log.w(TAG, "IPC request rejected: $message")
-        throw IllegalArgumentException(message)
+        // Return only a stable, non-sensitive diagnostic code across Binder.
+        // Never include Device ID, Unique Code, hashes, or payload contents.
+        val code = when {
+            message.startsWith("Unsupported bridge method") -> "UNSUPPORTED_METHOD"
+            message == "Missing IPC arguments" -> "MISSING_ARGUMENTS"
+            message.contains("Device ID") && message.contains("Invalid or missing") -> "INVALID_DEVICE_ID"
+            message.contains("Unique Code") && message.contains("Missing or invalid") -> "INVALID_UNIQUE_CODE"
+            message.contains("mismatch for an already registered Device ID", ignoreCase = true) -> "DEVICE_ID_CODE_MISMATCH"
+            message.contains("already bound to a different Device ID", ignoreCase = true) -> "UNIQUE_CODE_ALREADY_BOUND"
+            message.contains("registration conflict", ignoreCase = true) -> "REGISTRATION_CONFLICT"
+            message.contains("persist authenticated bridge heartbeat", ignoreCase = true) -> "HEARTBEAT_SAVE_FAILED"
+            else -> "REQUEST_VALIDATION_FAILED"
+        }
+        Log.w(TAG, "IPC request rejected code=$code")
+        throw IllegalArgumentException("N3D_BRIDGE_REJECTED:$code")
     }
 
     companion object {
