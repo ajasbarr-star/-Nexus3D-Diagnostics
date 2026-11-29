@@ -48,6 +48,7 @@ set search_path = ''
 as $$
 declare
   v_device public.devices%rowtype;
+  v_token public.device_tokens%rowtype;
   v_challenge_id uuid;
   v_expires_at timestamptz;
 begin
@@ -68,6 +69,18 @@ begin
   end if;
   if v_device.status = 'revoked' then
     raise exception 'installation_revoked' using errcode = 'P0001';
+  end if;
+
+  select * into v_token
+    from public.device_tokens t
+   where t.device_id = v_device.id
+   for update;
+
+  if not found then
+    raise exception 'device_credential_missing' using errcode = 'P0001';
+  end if;
+  if v_token.revoked_at is not null then
+    raise exception 'device_credential_revoked' using errcode = 'P0001';
   end if;
 
   -- Invalidate any older outstanding grant for this device.
