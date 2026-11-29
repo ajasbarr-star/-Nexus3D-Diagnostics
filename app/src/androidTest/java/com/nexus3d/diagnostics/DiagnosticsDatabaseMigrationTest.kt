@@ -11,6 +11,7 @@ import androidx.room.RoomDatabase
 import androidx.room.Query
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -18,7 +19,7 @@ import org.junit.runner.RunWith
 
 /**
  * Models the schema shipped by Diagnostics Build #345 (Room version 4).
- * It intentionally has no uniqueCode column.
+ * It intentionally has no uniqueCode column and no device registration table.
  */
 @Entity(
     tableName = "diagnostic_events",
@@ -52,7 +53,7 @@ abstract class LegacyDiagnosticsDatabaseV4 : RoomDatabase() {
 @RunWith(AndroidJUnit4::class)
 class DiagnosticsDatabaseMigrationTest {
     @Test
-    fun build345DatabaseUpgradesToVersion5AndPreservesExistingEvents() {
+    fun build345DatabaseUpgradesToVersion6AndPreservesExistingEvents() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val databaseName = "diagnostics-migration-regression-${System.nanoTime()}.db"
 
@@ -82,7 +83,7 @@ class DiagnosticsDatabaseMigrationTest {
         val upgradedDatabase = DiagnosticsDatabase.open(context, databaseName)
         try {
             val migratedSqlite = upgradedDatabase.openHelper.writableDatabase
-            assertEquals("Room database must be upgraded to schema version 5", 5, migratedSqlite.version)
+            assertEquals("Room database must be upgraded to schema version 6", 6, migratedSqlite.version)
 
             migratedSqlite.query(
                 """
@@ -101,8 +102,44 @@ class DiagnosticsDatabaseMigrationTest {
                 assertEquals("", cursor.getString(6))
                 assertTrue("Only the original event should exist", !cursor.moveToNext())
             }
+
+            migratedSqlite.query("SELECT COUNT(*) FROM device_registrations").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("Migration must create an empty identity registry without inventing records", 0, cursor.getInt(0))
+            }
         } finally {
             upgradedDatabase.close()
+            context.deleteDatabase(databaseName)
+        }
+    }
+
+    @Test
+    fun deviceRegistrationEnforcesOneToOneDeviceAndCodeBinding() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val databaseName = "diagnostics-identity-regression-${System.nanoTime()}.db"
+        val database = DiagnosticsDatabase.open(context, databaseName)
+        try {
+            val dao = database.deviceRegistrationDao()
+            val first = DeviceRegistration(
+                deviceId = "270665a3-99d9-4b11-9e89-199472515bca",
+                uniqueCodeHash = "hash-one",
+                firstSeenAtEpochMs = 1L,
+                lastSeenAtEpochMs = 1L
+            )
+            assertTrue("First registration should be inserted", dao.insert(first) > 0L)
+            assertEquals(
+                "A second Unique Code must not be attached to the same Device ID",
+                -1L,
+                dao.insert(first.copy(uniqueCodeHash = "hash-two"))
+            )
+            assertEquals(
+                "A Unique Code hash must not be reused by another Device ID",
+                -1L,
+                dao.insert(first.copy(id = 0, deviceId = "8c21f4b2-0000-4000-8000-000000000001"))
+            )
+            assertEquals(1, dao.count())
+        } finally {
+            database.close()
             context.deleteDatabase(databaseName)
         }
     }
