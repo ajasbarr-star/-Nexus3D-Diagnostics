@@ -27,6 +27,10 @@ Deno.serve(async (req: Request) => {
   if (authError || !user || !user.email_confirmed_at) {
     return jsonResponse({ error: "verified_account_required" }, 401);
   }
+  const configuredOwnerEmail = (Deno.env.get("NEXUS3D_OWNER_ADMIN_EMAIL") ?? "").trim().toLowerCase();
+  if (!configuredOwnerEmail || (user.email ?? "").trim().toLowerCase() !== configuredOwnerEmail) {
+    return jsonResponse({ error: "configured_owner_admin_required" }, 403);
+  }
 
   let body: Record<string, unknown>;
   try {
