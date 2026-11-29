@@ -134,8 +134,11 @@ fun DeviceInventoryScreen(
                     bridgeConnectedDeviceId.equals(device.id, ignoreCase = true) &&
                     bridgeLastRecordId > 0L && localRegistration?.id == bridgeLastRecordId &&
                     bridgeLastConnectedAt > 0L && System.currentTimeMillis() - bridgeLastConnectedAt <= 75_000L
-                val installationUniqueCode = deviceEvents.firstOrNull { it.uniqueCode.isNotBlank() }?.uniqueCode
-                    ?: if (localRegistration != null) "RECEIVED & VERIFIED" else "NOT RECEIVED YET"
+                val installationUniqueCode = localRegistration?.let {
+                    BridgeIdentityCrypto.decrypt(it.uniqueCodeIv, it.uniqueCodeCiphertext)
+                }?.takeIf { it.isNotBlank() }
+                    ?: deviceEvents.firstOrNull { it.uniqueCode.isNotBlank() }?.uniqueCode
+                    ?: "NOT RECEIVED YET"
                 val registered = device.status.equals("active", ignoreCase = true)
                 val latestUpdate = device.versionHistory.firstOrNull()
                 val previousUpdate = device.versionHistory.drop(1).firstOrNull()
