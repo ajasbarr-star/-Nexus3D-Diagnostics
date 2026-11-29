@@ -57,6 +57,19 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ error: "device_credential_create_failed" }, 500);
   }
 
+  const { error: auditError } = await admin.from("device_identity_audit").insert({
+    device_id: device.id,
+    installation_id: device.installation_id,
+    actor_user_id: null,
+    action: "new_installation_registered",
+  });
+  if (auditError) {
+    await admin.from("device_tokens").delete().eq("device_id", device.id);
+    await admin.from("devices").delete().eq("id", device.id);
+    console.error("new_installation_audit_failed", auditError);
+    return jsonResponse({ error: "device_registration_audit_failed" }, 500);
+  }
+
   return jsonResponse({
     deviceId: device.installation_id,
     deviceName: device.device_name,
