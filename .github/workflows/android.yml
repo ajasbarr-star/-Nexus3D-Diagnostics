@@ -1,6 +1,6 @@
 
 name: Nexus3D Diagnostics Android APK
-# Recovery candidate includes encrypted grant storage, archived-device selection, microsecond expiry tests, and API-23-compatible parsing.
+# Recovery candidate includes final encrypted grant store, archived-device selection, and microsecond expiry regression coverage.
 # This repair branch runs the same signed APK validation used for release candidates.
 
 on:
