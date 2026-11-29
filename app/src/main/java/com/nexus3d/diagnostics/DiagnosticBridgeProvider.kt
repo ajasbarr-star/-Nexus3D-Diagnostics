@@ -42,7 +42,7 @@ class DiagnosticBridgeProvider : ContentProvider() {
 
     @Synchronized
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle {
-        if (method != "ingestBatch") reject("Unsupported bridge method: $method")
+        if (method != "ingestBatch" && method != "ping") reject("Unsupported bridge method: $method")
         val appContext = requireNotNull(context)
         val callerUid = Binder.getCallingUid()
         val callerPackages = appContext.packageManager.getPackagesForUid(callerUid).orEmpty()
@@ -52,6 +52,19 @@ class DiagnosticBridgeProvider : ContentProvider() {
         ) {
             Log.w(TAG, "IPC caller rejected uid=$callerUid packages=${callerPackages.joinToString(",")}")
             throw SecurityException("Only the signed Nexus3D Editor Test APK may submit diagnostic events")
+        }
+
+        if (method == "ping") {
+            val deviceId = extras?.getString("deviceId")?.trim().orEmpty()
+            if (!isUuid(deviceId)) reject("Invalid installation ID in bridge heartbeat")
+            val saved = appContext.getSharedPreferences("nexus3d_diagnostics_bridge", android.content.Context.MODE_PRIVATE)
+                .edit()
+                .putString("last_device_id", deviceId)
+                .putLong("last_connected_at", System.currentTimeMillis())
+                .commit()
+            if (!saved) reject("Unable to persist bridge heartbeat")
+            Log.i(TAG, "Authenticated Editor bridge heartbeat accepted deviceId=$deviceId")
+            return Bundle().apply { putBoolean("ok", true); putLong("connectedAt", System.currentTimeMillis()) }
         }
 
         val payload = extras?.getString("eventsJson")
