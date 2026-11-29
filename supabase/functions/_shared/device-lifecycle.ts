@@ -3,6 +3,27 @@ export type ExistingCredential = {
   revokedAt: string | null;
 };
 
+export type RecoveryChallenge = {
+  installationId: string;
+  expiresAt: string;
+  consumedAt: string | null;
+};
+
+export function validateRecoveryGrant(
+  challenge: RecoveryChallenge | null,
+  requestedInstallationId: string,
+  now: Date,
+): "allowed" | "device_mismatch" | "already_used" | "expired" | "not_found" {
+  if (!challenge) return "not_found";
+  if (challenge.installationId.toLowerCase() !== requestedInstallationId.toLowerCase()) {
+    return "device_mismatch";
+  }
+  if (challenge.consumedAt !== null) return "already_used";
+  const expiresAt = Date.parse(challenge.expiresAt);
+  if (!Number.isFinite(expiresAt) || expiresAt <= now.getTime()) return "expired";
+  return "allowed";
+}
+
 /**
  * Existing installation may be reactivated only when it is not explicitly
  * revoked and the presented credential is present, unrevoked, and matches.
