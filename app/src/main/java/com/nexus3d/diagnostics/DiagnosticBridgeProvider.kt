@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Binder
 import android.os.Bundle
 import android.util.Log
+import androidx.room.withTransaction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -141,11 +142,13 @@ class DiagnosticBridgeProvider : ContentProvider() {
         try {
             runBlocking {
                 withContext(Dispatchers.IO) {
-                    accepted.forEach { event ->
-                        if (database.eventDao().insertIfAbsent(event)) inserted++ else duplicates++
-                        acknowledgedEventIds.add(event.eventId)
+                    database.withTransaction {
+                        accepted.forEach { event ->
+                            if (database.eventDao().insertIfAbsent(event)) inserted++ else duplicates++
+                            acknowledgedEventIds.add(event.eventId)
+                        }
+                        database.deviceRegistrationDao().updateLastSeen(registration.id, System.currentTimeMillis())
                     }
-                    database.deviceRegistrationDao().updateLastSeen(registration.id, System.currentTimeMillis())
                 }
             }
         } catch (error: Exception) {
