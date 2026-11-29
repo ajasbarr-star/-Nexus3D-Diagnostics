@@ -192,6 +192,15 @@ class DiagnosticBridgeProvider : ContentProvider() {
                 reject("Unique Code mismatch for an already registered Device ID")
             }
             dao.updateLastSeen(byDeviceId.id, now)
+            if (byDeviceId.uniqueCodeIv.isBlank() || byDeviceId.uniqueCodeCiphertext.isBlank()) {
+                val encrypted = BridgeIdentityCrypto.encrypt(uniqueCode)
+                dao.updateEncryptedUniqueCode(byDeviceId.id, encrypted.iv, encrypted.ciphertext)
+                return byDeviceId.copy(
+                    lastSeenAtEpochMs = now,
+                    uniqueCodeIv = encrypted.iv,
+                    uniqueCodeCiphertext = encrypted.ciphertext
+                )
+            }
             return byDeviceId.copy(lastSeenAtEpochMs = now)
         }
 
@@ -200,11 +209,14 @@ class DiagnosticBridgeProvider : ContentProvider() {
             reject("Unique Code is already bound to a different Device ID")
         }
 
+        val encrypted = BridgeIdentityCrypto.encrypt(uniqueCode)
         val proposed = DeviceRegistration(
             deviceId = deviceId,
             uniqueCodeHash = codeHash,
             firstSeenAtEpochMs = now,
-            lastSeenAtEpochMs = now
+            lastSeenAtEpochMs = now,
+            uniqueCodeIv = encrypted.iv,
+            uniqueCodeCiphertext = encrypted.ciphertext
         )
         val insertedId = dao.insert(proposed)
         if (insertedId > 0L) return proposed.copy(id = insertedId)
