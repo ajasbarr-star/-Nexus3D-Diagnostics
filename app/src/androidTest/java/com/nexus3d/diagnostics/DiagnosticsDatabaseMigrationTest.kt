@@ -14,6 +14,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -129,6 +130,31 @@ class DiagnosticsDatabaseMigrationTest {
         val encrypted = BridgeIdentityCrypto.encrypt(uniqueCode)
         assertNotEquals("Unique Code must not be stored as plaintext", uniqueCode, encrypted.ciphertext)
         assertEquals(uniqueCode, BridgeIdentityCrypto.decrypt(encrypted.iv, encrypted.ciphertext))
+    }
+
+    @Test
+    fun recoveryGrantIsEncryptedAtRestAndConsumedOnlyOnce() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val deviceId = "270665a3-99d9-4b11-9e89-199472515bca"
+        val grant = "a".repeat(64)
+        val expiresAt = java.text.SimpleDateFormat(
+            "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+            java.util.Locale.US
+        ).apply {
+            timeZone = java.util.TimeZone.getTimeZone("UTC")
+        }.format(java.util.Date(System.currentTimeMillis() + 240_000L))
+
+        assertTrue(DeviceRecoveryGrantStore.save(context, deviceId, grant, expiresAt))
+        val storedCiphertext = context.getSharedPreferences(
+            "nexus3d_device_recovery_grants",
+            android.content.Context.MODE_PRIVATE
+        ).getString("${deviceId}_cipher", null)
+        assertNotEquals("Recovery grant must be encrypted at rest", grant, storedCiphertext)
+
+        val consumed = DeviceRecoveryGrantStore.consume(context, deviceId)
+        assertEquals(deviceId, consumed?.installationId)
+        assertEquals(grant, consumed?.value)
+        assertNull("Recovery grant must not be reusable", DeviceRecoveryGrantStore.consume(context, deviceId))
     }
 
     @Test
