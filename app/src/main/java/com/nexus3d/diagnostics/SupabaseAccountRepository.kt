@@ -18,6 +18,13 @@ data class EnrollmentCode(
     val expiresInSeconds: Int
 )
 
+data class DeviceRecoveryGrant(
+    val installationId: String,
+    val grant: String,
+    val expiresAt: String,
+    val expiresInSeconds: Int
+)
+
 class SupabaseAccountRepository(context: Context) {
     companion object {
         private const val SUPABASE_URL = "https://rupftghvjmalntjoesnv.supabase.co"
@@ -148,6 +155,33 @@ class SupabaseAccountRepository(context: Context) {
         EnrollmentCode(code, expiresAt, result.optInt("expiresInSeconds", 600))
     }
 
+
+    suspend fun issueDeviceRecoveryGrant(installationId: String): DeviceRecoveryGrant = withContext(Dispatchers.IO) {
+        require(installationId.matches(Regex("(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"))) {
+            "Select a valid registered Device ID."
+        }
+        val result = request(
+            path = "/functions/v1/issue-device-recovery",
+            method = "POST",
+            body = JSONObject().put("installationId", installationId),
+            bearer = freshAccessToken()
+        )
+        val returnedId = result.optString("installationId")
+        val grant = result.optString("recoveryGrant")
+        val expiresAt = result.optString("expiresAt")
+        if (!returnedId.equals(installationId, ignoreCase = true)
+            || !grant.matches(Regex("(?i)^[0-9a-f]{64}$"))
+            || expiresAt.isBlank()
+        ) {
+            error("The server returned an invalid device recovery grant.")
+        }
+        DeviceRecoveryGrant(
+            installationId = returnedId,
+            grant = grant,
+            expiresAt = expiresAt,
+            expiresInSeconds = result.optInt("expiresInSeconds", 300)
+        )
+    }
 
     suspend fun fetchOwnerAdminStatus(): OwnerAdminStatus = withContext(Dispatchers.IO) {
         val result = request(
