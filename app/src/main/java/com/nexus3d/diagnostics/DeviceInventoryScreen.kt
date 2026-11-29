@@ -50,10 +50,6 @@ fun DeviceInventoryScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var loaded by remember { mutableStateOf(false) }
     var cloudInventoryConnected by remember { mutableStateOf(false) }
-    var bridgeConnectedDeviceId by remember { mutableStateOf("") }
-    var bridgeLastConnectedAt by remember { mutableStateOf(0L) }
-    var bridgeLastRecordId by remember { mutableStateOf(0L) }
-    var bridgeAuthenticated by remember { mutableStateOf(false) }
     val localRegistrations by remember(database) {
         database?.deviceRegistrationDao()?.observeAll() ?: flowOf<List<DeviceRegistration>>(emptyList())
     }.collectAsState(initial = emptyList())
@@ -82,11 +78,6 @@ fun DeviceInventoryScreen(
     LaunchedEffect(Unit) {
         while (true) {
             refresh()
-            val bridgePrefs = context.getSharedPreferences("nexus3d_diagnostics_bridge", android.content.Context.MODE_PRIVATE)
-            bridgeConnectedDeviceId = bridgePrefs.getString("last_device_id", "").orEmpty()
-            bridgeLastConnectedAt = bridgePrefs.getLong("last_connected_at", 0L)
-            bridgeLastRecordId = bridgePrefs.getLong("last_device_record_id", 0L)
-            bridgeAuthenticated = bridgePrefs.getBoolean("last_auth_verified", false)
             delay(5_000L)
         }
     }
@@ -130,10 +121,12 @@ fun DeviceInventoryScreen(
                 var reportsExpanded by remember(deviceExpandedKey) { mutableStateOf(false) }
                 val online = isDevicePresenceOnline(device.presenceState, device.lastActiveAt)
                 val localRegistration = localRegistrations.firstOrNull { it.deviceId.equals(device.id, ignoreCase = true) }
-                val diagnosticsBridgeConnected = bridgeAuthenticated &&
-                    bridgeConnectedDeviceId.equals(device.id, ignoreCase = true) &&
-                    bridgeLastRecordId > 0L && localRegistration?.id == bridgeLastRecordId &&
-                    bridgeLastConnectedAt > 0L && System.currentTimeMillis() - bridgeLastConnectedAt <= 75_000L
+                // Use each installation's own persisted heartbeat, never one global last-device slot.
+                val localHeartbeatAge = localRegistration?.let {
+                    System.currentTimeMillis() - it.lastSeenAtEpochMs
+                }
+                val diagnosticsBridgeConnected = localHeartbeatAge != null &&
+                    localHeartbeatAge in -60_000L..75_000L
                 val installationUniqueCode = "PROTECTED ••••••••••••"
                 val registered = device.status.equals("active", ignoreCase = true)
                 val latestUpdate = device.versionHistory.firstOrNull()
