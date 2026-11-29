@@ -17,6 +17,7 @@ on:
       - fix/github-action-run-labels-apk-info-20261129
       - fix/diagnostics-unique-code-receiver-20261129
       - fix/diagnostics-db-migration-4-5-20261129
+      - feature/shared-identity-realtime-bridge-20261129
   pull_request:
     branches:
       - feature/automatic-device-release-beta-management
