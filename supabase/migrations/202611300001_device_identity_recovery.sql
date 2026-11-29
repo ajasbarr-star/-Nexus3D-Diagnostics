@@ -114,12 +114,31 @@ begin
     raise exception 'invalid_recovery_request' using errcode = '22023';
   end if;
 
+  -- Lock the device before the challenge, matching the issuance RPC lock order.
+  -- This serializes simultaneous restores and avoids device/challenge deadlocks.
   select * into v_challenge
     from public.device_recovery_challenges
-   where grant_hash = p_grant_hash
+   where grant_hash = p_grant_hash;
+
+  if not found then
+    raise exception 'recovery_grant_invalid_or_used' using errcode = 'P0001';
+  end if;
+
+  select * into v_device
+    from public.devices
+   where id = v_challenge.device_id
    for update;
 
-  if not found or v_challenge.consumed_at is not null then
+  if not found then
+    raise exception 'installation_revoked_or_missing' using errcode = 'P0001';
+  end if;
+
+  select * into v_challenge
+    from public.device_recovery_challenges
+   where id = v_challenge.id
+   for update;
+
+  if v_challenge.consumed_at is not null then
     raise exception 'recovery_grant_invalid_or_used' using errcode = 'P0001';
   end if;
   if not exists (
@@ -141,12 +160,7 @@ begin
     raise exception 'recovery_grant_expired' using errcode = 'P0001';
   end if;
 
-  select * into v_device
-    from public.devices
-   where id = v_challenge.device_id
-   for update;
-
-  if not found or v_device.status = 'revoked' then
+  if v_device.status = 'revoked' then
     raise exception 'installation_revoked_or_missing' using errcode = 'P0001';
   end if;
 
