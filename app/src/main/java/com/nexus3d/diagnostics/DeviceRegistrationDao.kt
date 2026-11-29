@@ -20,6 +20,9 @@ interface DeviceRegistrationDao {
     @Query("UPDATE device_registrations SET lastSeenAtEpochMs = :timestamp WHERE id = :recordId")
     suspend fun updateLastSeen(recordId: Long, timestamp: Long): Int
 
+    @Query("UPDATE device_registrations SET uniqueCodeIv = :iv, uniqueCodeCiphertext = :ciphertext WHERE id = :recordId")
+    suspend fun updateEncryptedUniqueCode(recordId: Long, iv: String, ciphertext: String): Int
+
     @Query("SELECT * FROM device_registrations ORDER BY lastSeenAtEpochMs DESC")
     fun observeAll(): Flow<List<DeviceRegistration>>
 
