@@ -134,11 +134,7 @@ fun DeviceInventoryScreen(
                     bridgeConnectedDeviceId.equals(device.id, ignoreCase = true) &&
                     bridgeLastRecordId > 0L && localRegistration?.id == bridgeLastRecordId &&
                     bridgeLastConnectedAt > 0L && System.currentTimeMillis() - bridgeLastConnectedAt <= 75_000L
-                val installationUniqueCode = localRegistration?.let {
-                    BridgeIdentityCrypto.decrypt(it.uniqueCodeIv, it.uniqueCodeCiphertext)
-                }?.takeIf { it.isNotBlank() }
-                    ?: deviceEvents.firstOrNull { it.uniqueCode.isNotBlank() }?.uniqueCode
-                    ?: "NOT RECEIVED YET"
+                val installationUniqueCode = "PROTECTED ••••••••••••"
                 val registered = device.status.equals("active", ignoreCase = true)
                 val latestUpdate = device.versionHistory.firstOrNull()
                 val previousUpdate = device.versionHistory.drop(1).firstOrNull()
@@ -208,7 +204,7 @@ fun DeviceInventoryScreen(
                                                     Text(event.title, style = MaterialTheme.typography.titleSmall)
                                                     Text("${event.source} • ${event.severity}", style = MaterialTheme.typography.labelSmall)
                                                     Text("Device ID: ${event.deviceId}", style = MaterialTheme.typography.labelSmall)
-                                                    Text("Unique Code: ${event.uniqueCode.ifBlank { "Not supplied" }}", style = MaterialTheme.typography.labelSmall)
+                                                    Text("Unique Code: Protected (not included in reports)", style = MaterialTheme.typography.labelSmall)
                                                     Text(formatDeviceEventTimestamp(event.createdAtEpochMs), style = MaterialTheme.typography.labelSmall)
                                                 }
                                             }
