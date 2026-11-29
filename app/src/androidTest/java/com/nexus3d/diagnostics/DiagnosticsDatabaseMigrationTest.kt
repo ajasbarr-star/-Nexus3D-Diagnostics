@@ -1,12 +1,14 @@
 package com.nexus3d.diagnostics
 
 import androidx.room.ColumnInfo
+import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.Query
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
@@ -36,8 +38,16 @@ data class LegacyDiagnosticEventV4(
     @ColumnInfo(defaultValue = "1") val schemaVersion: Int = 1
 )
 
+@Dao
+interface LegacyDiagnosticsEventDao {
+    @Query("SELECT COUNT(*) FROM diagnostic_events")
+    fun count(): Int
+}
+
 @Database(entities = [LegacyDiagnosticEventV4::class], version = 4, exportSchema = false)
-abstract class LegacyDiagnosticsDatabaseV4 : RoomDatabase()
+abstract class LegacyDiagnosticsDatabaseV4 : RoomDatabase() {
+    abstract fun eventDao(): LegacyDiagnosticsEventDao
+}
 
 @RunWith(AndroidJUnit4::class)
 class DiagnosticsDatabaseMigrationTest {
