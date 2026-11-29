@@ -1,6 +1,8 @@
 package com.nexus3d.diagnostics
 
+import android.content.Context
 import androidx.room.Database
+import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
@@ -10,6 +12,25 @@ abstract class DiagnosticsDatabase : RoomDatabase() {
     abstract fun eventDao(): DiagnosticEventDao
 
     companion object {
+        const val DATABASE_NAME = "nexus3d-diagnostics.db"
+
+        /**
+         * The single database factory used by both the UI and the IPC receiver.
+         * Keeping the complete migration chain here prevents schema drift between
+         * the two entry points and preserves existing diagnostic records.
+         */
+        fun open(context: Context, databaseName: String = DATABASE_NAME): DiagnosticsDatabase =
+            Room.databaseBuilder(
+                context.applicationContext,
+                DiagnosticsDatabase::class.java,
+                databaseName
+            ).addMigrations(
+                MIGRATION_1_2,
+                MIGRATION_2_3,
+                MIGRATION_3_4,
+                MIGRATION_4_5
+            ).build()
+
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE diagnostic_events ADD COLUMN eventId TEXT NOT NULL DEFAULT ''")
