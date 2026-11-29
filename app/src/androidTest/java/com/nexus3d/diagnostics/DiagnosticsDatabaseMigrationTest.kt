@@ -13,6 +13,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -117,6 +118,14 @@ class DiagnosticsDatabaseMigrationTest {
             upgradedDatabase.close()
             context.deleteDatabase(databaseName)
         }
+    }
+
+    @Test
+    fun uniqueCodeIsEncryptedAtRestAndCanBeRecoveredForApkInfo() {
+        val uniqueCode = "N3D-0123456789ABCDEF0123456789ABCDEF"
+        val encrypted = BridgeIdentityCrypto.encrypt(uniqueCode)
+        assertNotEquals("Unique Code must not be stored as plaintext", uniqueCode, encrypted.ciphertext)
+        assertEquals(uniqueCode, BridgeIdentityCrypto.decrypt(encrypted.iv, encrypted.ciphertext))
     }
 
     @Test
