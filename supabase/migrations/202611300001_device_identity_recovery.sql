@@ -16,25 +16,25 @@ create table if not exists public.device_recovery_challenges (
 create index if not exists device_recovery_challenges_device_idx
   on public.device_recovery_challenges(device_id, created_at desc);
 
-create table if not exists public.device_recovery_audit (
+create table if not exists public.device_identity_audit (
   id uuid primary key default gen_random_uuid(),
   device_id uuid not null references public.devices(id) on delete restrict,
   installation_id uuid not null,
-  actor_user_id uuid not null references auth.users(id) on delete restrict,
-  action text not null check (action in ('grant_issued', 'credential_rotated', 'grant_expired')),
+  actor_user_id uuid references auth.users(id) on delete restrict,
+  action text not null check (action in ('recovery_grant_issued', 'identity_restored', 'recovery_grant_expired', 'new_installation_registered')),
   occurred_at timestamptz not null default now(),
   challenge_id uuid references public.device_recovery_challenges(id) on delete set null
 );
 
-create index if not exists device_recovery_audit_device_time_idx
-  on public.device_recovery_audit(device_id, occurred_at desc);
+create index if not exists device_identity_audit_device_time_idx
+  on public.device_identity_audit(device_id, occurred_at desc);
 
 alter table public.device_recovery_challenges enable row level security;
-alter table public.device_recovery_audit enable row level security;
-revoke all on public.device_recovery_challenges, public.device_recovery_audit
+alter table public.device_identity_audit enable row level security;
+revoke all on public.device_recovery_challenges, public.device_identity_audit
   from public, anon, authenticated;
 grant select, insert, update, delete on public.device_recovery_challenges,
-  public.device_recovery_audit to service_role;
+  public.device_identity_audit to service_role;
 
 create or replace function public.issue_nexus3d_device_recovery(
   p_installation_id uuid,
@@ -83,10 +83,10 @@ begin
     v_device.id, p_issued_by, p_grant_hash, v_expires_at
   ) returning id into v_challenge_id;
 
-  insert into public.device_recovery_audit(
+  insert into public.device_identity_audit(
     device_id, installation_id, actor_user_id, action, challenge_id
   ) values (
-    v_device.id, v_device.installation_id, p_issued_by, 'grant_issued', v_challenge_id
+    v_device.id, v_device.installation_id, p_issued_by, 'recovery_grant_issued', v_challenge_id
   );
 
   return query select v_challenge_id, v_device.id, v_expires_at;
@@ -158,11 +158,11 @@ begin
        set consumed_at = now()
      where id = v_challenge.id;
 
-    insert into public.device_recovery_audit(
+    insert into public.device_identity_audit(
       device_id, installation_id, actor_user_id, action, challenge_id
     ) values (
       v_device.id, v_device.installation_id, v_challenge.issued_by,
-      'grant_expired', v_challenge.id
+      'recovery_grant_expired', v_challenge.id
     );
 
     return query select v_device.installation_id, v_device.id, 'expired'::text;
@@ -202,11 +202,11 @@ begin
      set consumed_at = now()
    where id = v_challenge.id;
 
-  insert into public.device_recovery_audit(
+  insert into public.device_identity_audit(
     device_id, installation_id, actor_user_id, action, challenge_id
   ) values (
     v_device.id, v_device.installation_id, v_challenge.issued_by,
-    'credential_rotated', v_challenge.id
+    'identity_restored', v_challenge.id
   );
 
   return query select v_device.installation_id, v_device.id, 'active'::text;
