@@ -137,12 +137,13 @@ class DiagnosticsDatabaseMigrationTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val deviceId = "270665a3-99d9-4b11-9e89-199472515bca"
         val grant = "a".repeat(64)
-        val expiresAt = java.text.SimpleDateFormat(
-            "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+        val expiryBase = java.text.SimpleDateFormat(
+            "yyyy-MM-dd'T'HH:mm:ss.SSS",
             java.util.Locale.US
         ).apply {
             timeZone = java.util.TimeZone.getTimeZone("UTC")
         }.format(java.util.Date(System.currentTimeMillis() + 240_000L))
+        val expiresAt = "${expiryBase}456+00:00"
 
         assertTrue(DeviceRecoveryGrantStore.save(context, deviceId, grant, expiresAt))
         val storedCiphertext = context.getSharedPreferences(
