@@ -1,6 +1,12 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Package visibility is required because the bridge validates the calling
+         Nexus3D Editor package and its signing certificate via PackageManager. -->
+    <queries>
+        <package android:name="com.nexus3d.studio.test" />
+    </queries>
+
     <application
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
