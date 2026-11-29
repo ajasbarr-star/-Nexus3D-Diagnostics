@@ -7,6 +7,7 @@ import android.database.Cursor
 import android.net.Uri
 import android.os.Binder
 import android.os.Bundle
+import android.util.Log
 import androidx.room.Room
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -33,35 +34,44 @@ class DiagnosticBridgeProvider : ContentProvider() {
             .build()
     }
 
-    override fun onCreate(): Boolean = true
+    override fun onCreate(): Boolean {
+        Log.i(TAG, "Diagnostics IPC receiver initialized")
+        return true
+    }
 
     @Synchronized
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle {
-        if (method != "ingestBatch") throw IllegalArgumentException("Unsupported bridge method")
+        if (method != "ingestBatch") reject("Unsupported bridge method: $method")
         val appContext = requireNotNull(context)
         val callerUid = Binder.getCallingUid()
         val callerPackages = appContext.packageManager.getPackagesForUid(callerUid).orEmpty()
+        Log.i(TAG, "IPC call received uid=$callerUid packages=${callerPackages.joinToString(",")}")
         if (!callerPackages.contains(ALLOWED_EDITOR_PACKAGE) ||
             !hasTrustedEditorSignature(appContext.packageManager, ALLOWED_EDITOR_PACKAGE)
         ) {
+            Log.w(TAG, "IPC caller rejected uid=$callerUid packages=${callerPackages.joinToString(",")}")
             throw SecurityException("Only the signed Nexus3D Editor Test APK may submit diagnostic events")
         }
 
         val payload = extras?.getString("eventsJson")
-            ?: throw IllegalArgumentException("Missing diagnostic event payload")
+            ?: reject("Missing diagnostic event payload")
         if (payload.length > MAX_PAYLOAD_CHARS) {
-            throw IllegalArgumentException("Diagnostic batch exceeds the payload limit")
+            reject("Diagnostic batch exceeds the payload limit")
         }
 
-        val array = JSONArray(payload)
+        val array = try { JSONArray(payload) } catch (error: Exception) {
+            Log.w(TAG, "IPC payload is not valid JSON", error)
+            throw error
+        }
+        Log.i(TAG, "IPC payload parsed eventCount=${array.length()} payloadChars=${payload.length}")
         if (array.length() !in 1..MAX_BATCH_SIZE) {
-            throw IllegalArgumentException("Diagnostic batch must contain 1-$MAX_BATCH_SIZE events")
+            reject("Diagnostic batch must contain 1-$MAX_BATCH_SIZE events")
         }
 
         val accepted = ArrayList<DiagnosticEvent>(array.length())
         for (index in 0 until array.length()) {
             val item = array.optJSONObject(index)
-                ?: throw IllegalArgumentException("Invalid event at index $index")
+                ?: reject("Invalid event at index $index")
             val source = item.optString("source")
             val severity = item.optString("severity").uppercase()
             val title = item.optString("title")
@@ -69,23 +79,23 @@ class DiagnosticBridgeProvider : ContentProvider() {
             val sessionId = item.optString("sessionId").takeIf { it.isNotBlank() }
             val timestamp = item.optLong("timestampEpochMs", System.currentTimeMillis())
             val eventId = item.optString("eventId").takeIf { it.isNotBlank() }
-                ?: throw IllegalArgumentException("Missing event ID")
+                ?: reject("$msg at index $index")
             val deviceId = item.optString("deviceId").takeIf { it.isNotBlank() }
                 ?: "local-bridge-unknown"
             val sequence = item.optLong("sequence", timestamp)
             val schemaVersion = item.optInt("schemaVersion", 1)
 
-            if (!isUuid(eventId)) throw IllegalArgumentException("Invalid event ID")
+            if (!isUuid(eventId)) reject("$msg at index $index")
             if (deviceId != "local-bridge-unknown" && !isUuid(deviceId)) {
-                throw IllegalArgumentException("Invalid device ID")
+                reject("$msg at index $index")
             }
-            if (sequence < 0L) throw IllegalArgumentException("Invalid event sequence")
-            if (schemaVersion != 1) throw IllegalArgumentException("Unsupported event schema version")
-            if (source !in ALLOWED_SOURCES) throw IllegalArgumentException("Unsupported event source")
-            if (severity !in ALLOWED_SEVERITIES) throw IllegalArgumentException("Unsupported event severity")
-            if (title.isBlank() || title.length > 240) throw IllegalArgumentException("Invalid event title")
-            if (details.length > MAX_DETAILS_CHARS) throw IllegalArgumentException("Event details exceed the limit")
-            if (sessionId != null && sessionId.length > 128) throw IllegalArgumentException("Invalid session ID")
+            if (sequence < 0L) reject("$msg at index $index")
+            if (schemaVersion != 1) reject("$msg at index $index")
+            if (source !in ALLOWED_SOURCES) reject("$msg at index $index")
+            if (severity !in ALLOWED_SEVERITIES) reject("$msg at index $index")
+            if (title.isBlank() || title.length > 240) reject("$msg at index $index")
+            if (details.length > MAX_DETAILS_CHARS) reject("$msg at index $index")
+            if (sessionId != null && sessionId.length > 128) reject("$msg at index $index")
 
             accepted += DiagnosticEvent(
                 source = source,
@@ -107,8 +117,9 @@ class DiagnosticBridgeProvider : ContentProvider() {
         val acknowledgedEventIds = ArrayList<String>(accepted.size)
         var inserted = 0
         var duplicates = 0
-        runBlocking {
-            withContext(Dispatchers.IO) {
+        try {
+            runBlocking {
+                withContext(Dispatchers.IO) {
                 accepted.forEach { event ->
                     if (database.eventDao().insertIfAbsent(event)) {
                         inserted += 1
@@ -117,8 +128,13 @@ class DiagnosticBridgeProvider : ContentProvider() {
                     }
                     acknowledgedEventIds.add(event.eventId)
                 }
+                }
             }
+        } catch (error: Exception) {
+            Log.e(TAG, "IPC database insert failed eventCount=${accepted.size}", error)
+            throw error
         }
+        Log.i(TAG, "IPC batch stored inserted=$inserted duplicates=$duplicates acknowledged=${acknowledgedEventIds.size}")
         return Bundle().apply {
             putBoolean("ok", true)
             putInt("accepted", accepted.size)
@@ -142,7 +158,13 @@ class DiagnosticBridgeProvider : ContentProvider() {
     override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int =
         throw UnsupportedOperationException("Update is not supported")
 
+    private fun reject(message: String): Nothing {
+        Log.w(TAG, "IPC batch rejected: $message")
+        throw IllegalArgumentException(message)
+    }
+
     companion object {
+        private const val TAG = "Nexus3D-DiagBridge"
         private const val ALLOWED_EDITOR_PACKAGE = "com.nexus3d.studio.test"
         // SHA-256 signing-certificate digest from the verified Nexus3D Editor Test APK.
         // Update only when the Editor Test APK signing key is intentionally rotated.
