@@ -20,7 +20,13 @@ object DeviceRecoveryGrantStore {
             timeZone = java.util.TimeZone.getTimeZone("UTC")
             isLenient = false
         }
-        val expiresAtMs = requireNotNull(parser.parse(expiresAt)).time
+        val expiresAtMs = runCatching { requireNotNull(parser.parse(expiresAt)).time }.getOrElse {
+            val fallback = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssX", java.util.Locale.US).apply {
+                timeZone = java.util.TimeZone.getTimeZone("UTC")
+                isLenient = false
+            }
+            requireNotNull(fallback.parse(expiresAt)).time
+        }
         require(expiresAtMs > System.currentTimeMillis())
         val encrypted = BridgeIdentityCrypto.encrypt(value)
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
