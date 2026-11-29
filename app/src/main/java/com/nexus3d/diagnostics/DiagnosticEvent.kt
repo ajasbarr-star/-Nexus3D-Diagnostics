@@ -21,5 +21,6 @@ data class DiagnosticEvent(
     @ColumnInfo(defaultValue = "''") val eventId: String = UUID.randomUUID().toString(),
     @ColumnInfo(defaultValue = "'legacy-local'") val deviceId: String = "local-bridge-unknown",
     @ColumnInfo(defaultValue = "0") val sequence: Long = 0,
-    @ColumnInfo(defaultValue = "1") val schemaVersion: Int = 1
+    @ColumnInfo(defaultValue = "1") val schemaVersion: Int = 1,
+    @ColumnInfo(defaultValue = "''") val uniqueCode: String = ""
 )
