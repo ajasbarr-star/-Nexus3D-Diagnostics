@@ -7,7 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [DiagnosticEvent::class, DeviceRegistration::class], version = 7, exportSchema = true)
+@Database(entities = [DiagnosticEvent::class, DeviceRegistration::class], version = 8, exportSchema = true)
 abstract class DiagnosticsDatabase : RoomDatabase() {
     abstract fun eventDao(): DiagnosticEventDao
     abstract fun deviceRegistrationDao(): DeviceRegistrationDao
@@ -31,7 +31,8 @@ abstract class DiagnosticsDatabase : RoomDatabase() {
                 MIGRATION_3_4,
                 MIGRATION_4_5,
                 MIGRATION_5_6,
-                MIGRATION_6_7
+                MIGRATION_6_7,
+                MIGRATION_7_8
             ).build()
 
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -107,6 +108,17 @@ abstract class DiagnosticsDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE device_registrations ADD COLUMN uniqueCodeIv TEXT NOT NULL DEFAULT ''")
                 db.execSQL("ALTER TABLE device_registrations ADD COLUMN uniqueCodeCiphertext TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
+        /**
+         * Remove historical plaintext authentication codes from event rows.
+         * Event IDs, report content, timestamps, and indexes remain untouched.
+         * The canonical encrypted identity remains in device_registrations.
+         */
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("UPDATE diagnostic_events SET uniqueCode = '' WHERE uniqueCode <> ''")
             }
         }
     }
