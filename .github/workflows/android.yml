@@ -16,6 +16,7 @@ on:
       - fix/receiver-ipc-ingest-observability-20261129
       - fix/github-action-run-labels-apk-info-20261129
       - fix/diagnostics-unique-code-receiver-20261129
+      - fix/diagnostics-db-migration-4-5-20261129
   pull_request:
     branches:
       - feature/automatic-device-release-beta-management
@@ -119,7 +120,7 @@ jobs:
             echo "ANDROID_I_WANT_MY_TCG=yes" >> "$GITHUB_ENV"
           fi
 
-      - name: Run Android 13 cold-start and Owner Admin panel smoke test
+      - name: Run Android 13 cold-start, database migration and Owner Admin panel tests
         uses: reactivecircus/android-emulator-runner@v2
         env:
           BUILD_NUMBER: ${{ github.run_number }}
