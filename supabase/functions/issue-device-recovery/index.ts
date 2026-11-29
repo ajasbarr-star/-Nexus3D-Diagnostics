@@ -79,8 +79,9 @@ Deno.serve(async (req: Request) => {
   if (error || !Array.isArray(data) || !data[0]?.challenge_id) {
     const reason = error?.message ?? "recovery_grant_issue_failed";
     const status = reason.includes("device_not_found") ? 404
-      : reason.includes("installation_revoked") ? 403 : 409;
+      : reason.includes("revoked") ? 403 : 409;
     return jsonResponse({ error: status === 404 ? "device_not_found"
+      : reason.includes("device_credential_revoked") ? "device_credential_revoked"
       : status === 403 ? "installation_revoked" : "recovery_grant_issue_failed" }, status);
   }
 
