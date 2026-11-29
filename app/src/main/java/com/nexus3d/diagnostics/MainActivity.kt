@@ -255,7 +255,7 @@ internal fun DiagnosticsHome(database: DiagnosticsDatabase, cloudAccountReposito
                                     Text("Local Record ID: ${e.id}")
                                     Text("Event ID: ${e.eventId}")
                                     Text("Device ID: ${e.deviceId}")
-                                    Text("Unique Code: ${e.uniqueCode.ifBlank { "Not supplied" }}")
+                                    Text("Unique Code: Protected (not stored in diagnostic reports)")
                                     Text("Sequence: ${e.sequence}")
                                     Text("Schema Version: ${e.schemaVersion}")
                                     Text("Timestamp: ${formatTimestamp(e.createdAtEpochMs)}")
