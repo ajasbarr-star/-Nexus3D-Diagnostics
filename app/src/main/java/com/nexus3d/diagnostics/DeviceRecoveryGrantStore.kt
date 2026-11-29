@@ -16,7 +16,11 @@ object DeviceRecoveryGrantStore {
         val normalizedId = installationId.lowercase(Locale.ROOT)
         require(normalizedId.matches(Regex("^[0-9a-f-]{36}$")))
         require(value.matches(Regex("(?i)^[0-9a-f]{64}$")))
-        val expiresAtMs = java.time.Instant.parse(expiresAt).toEpochMilli()
+        val parser = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSX", java.util.Locale.US).apply {
+            timeZone = java.util.TimeZone.getTimeZone("UTC")
+            isLenient = false
+        }
+        val expiresAtMs = requireNotNull(parser.parse(expiresAt)).time
         require(expiresAtMs > System.currentTimeMillis())
         val encrypted = BridgeIdentityCrypto.encrypt(value)
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
