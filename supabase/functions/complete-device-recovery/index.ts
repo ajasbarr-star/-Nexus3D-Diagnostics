@@ -33,6 +33,7 @@ Deno.serve(async (req: Request) => {
   const newTokenHash = await sha256Hex(newDeviceCode);
   const { data, error } = await admin.rpc("complete_nexus3d_device_recovery", {
     p_grant_hash: grantHash,
+    p_installation_id: installationId,
     p_new_token_hash: newTokenHash,
   });
 
