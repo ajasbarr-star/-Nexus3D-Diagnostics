@@ -5,7 +5,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [DiagnosticEvent::class], version = 4, exportSchema = true)
+@Database(entities = [DiagnosticEvent::class], version = 5, exportSchema = true)
 abstract class DiagnosticsDatabase : RoomDatabase() {
     abstract fun eventDao(): DiagnosticEventDao
 
@@ -45,6 +45,12 @@ abstract class DiagnosticsDatabase : RoomDatabase() {
         // Version 3 existed with two different index layouts in previously shipped APKs.
         // Normalize both layouts to the current composite (deviceId, eventId) key without
         // deleting or rewriting diagnostic event rows.
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE diagnostic_events ADD COLUMN uniqueCode TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         val MIGRATION_3_4 = object : Migration(3, 4) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("DROP INDEX IF EXISTS index_diagnostic_events_eventId")
