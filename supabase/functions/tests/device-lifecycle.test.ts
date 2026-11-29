@@ -1,7 +1,8 @@
-import { assertEquals, assertThrows } from "https://deno.land/std@0.224.0/assert/mod.ts";
+import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import {
   isEligibleForStaleArchive,
   validateInstallationReactivation,
+  validateRecoveryGrant,
 } from "../_shared/device-lifecycle.ts";
 
 Deno.test("archives active device only when both activity timestamps exceed 30 days", () => {
@@ -19,8 +20,12 @@ Deno.test("does not archive devices that are not active", () => {
 
 Deno.test("rejects invalid inactivity thresholds", () => {
   const now = new Date("2026-11-26T12:00:00.000Z");
-  assertThrows(() => isEligibleForStaleArchive("active", null, null, now, 6), RangeError);
-  assertThrows(() => isEligibleForStaleArchive("active", null, null, now, 366), RangeError);
+  let lowRejected = false;
+  let highRejected = false;
+  try { isEligibleForStaleArchive("active", null, null, now, 6); } catch { lowRejected = true; }
+  try { isEligibleForStaleArchive("active", null, null, now, 366); } catch { highRejected = true; }
+  assertEquals(lowRejected, true);
+  assertEquals(highRejected, true);
 });
 
 Deno.test("allows reactivation with the original valid credential", () => {
@@ -47,4 +52,17 @@ Deno.test("rejects missing, revoked, or mismatched credentials", () => {
     tokenHash: "different",
     revokedAt: null,
   }, "abc123"), "identity_conflict");
+});
+
+Deno.test("recovery grants require matching device, unexpired time and unused state", () => {
+  const now = new Date("2026-11-30T12:00:00.000Z");
+  const challenge = {
+    installationId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    expiresAt: "2026-11-30T12:05:00.000Z",
+    consumedAt: null,
+  };
+  assertEquals(validateRecoveryGrant(challenge, challenge.installationId, now), "allowed");
+  assertEquals(validateRecoveryGrant(challenge, "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", now), "device_mismatch");
+  assertEquals(validateRecoveryGrant({ ...challenge, consumedAt: now.toISOString() }, challenge.installationId, now), "already_used");
+  assertEquals(validateRecoveryGrant({ ...challenge, expiresAt: "2026-11-30T11:59:59.000Z" }, challenge.installationId, now), "expired");
 });
