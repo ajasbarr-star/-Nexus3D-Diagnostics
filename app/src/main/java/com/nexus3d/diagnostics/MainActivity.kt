@@ -62,7 +62,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
-import androidx.room.Room
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -77,11 +76,7 @@ class MainActivity : ComponentActivity() {
 
         cloudAccountRepository = SupabaseAccountRepository(applicationContext)
 
-        database = Room.databaseBuilder(
-            applicationContext,
-            DiagnosticsDatabase::class.java,
-            "nexus3d-diagnostics.db"
-        ).addMigrations(DiagnosticsDatabase.MIGRATION_1_2, DiagnosticsDatabase.MIGRATION_2_3, DiagnosticsDatabase.MIGRATION_3_4).build()
+        database = DiagnosticsDatabase.open(applicationContext)
 
         setContent {
             DiagnosticsStartupGate(database, cloudAccountRepository)
