@@ -51,6 +51,9 @@ abstract class LegacyDiagnosticsDatabaseV4 : RoomDatabase() {
     abstract fun eventDao(): LegacyDiagnosticsEventDao
 }
 
+@Database(entities = [DiagnosticEvent::class, DeviceRegistration::class], version = 7, exportSchema = false)
+abstract class LegacyDiagnosticsDatabaseV7 : RoomDatabase()
+
 @RunWith(AndroidJUnit4::class)
 class DiagnosticsDatabaseMigrationTest {
     @Test
@@ -158,4 +161,62 @@ class DiagnosticsDatabaseMigrationTest {
             context.deleteDatabase(databaseName)
         }
     }
+    @Test
+    fun version7UpgradeRedactsPlaintextUniqueCodeWithoutDeletingReportData() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val databaseName = "diagnostics-v7-redaction-${System.nanoTime()}.db"
+        val legacy = Room.databaseBuilder(
+            context,
+            LegacyDiagnosticsDatabaseV7::class.java,
+            databaseName
+        ).build()
+        val secret = "N3D-0123456789ABCDEF0123456789ABCDEF"
+        try {
+            legacy.openHelper.writableDatabase.execSQL(
+                """
+                INSERT INTO diagnostic_events (
+                    source, severity, title, details, sessionId, createdAtEpochMs,
+                    eventId, deviceId, sequence, schemaVersion, uniqueCode
+                ) VALUES (
+                    'RDS_LOGCAT', 'ERROR', 'Preserve report', 'Keep all report details',
+                    'session-v7', 1730000000000, 'legacy-v7-event',
+                    'legacy-v7-device', 91, 1, ?
+                )
+                """.trimIndent(),
+                arrayOf(secret)
+            )
+        } finally {
+            legacy.close()
+        }
+
+        val upgraded = DiagnosticsDatabase.open(context, databaseName)
+        try {
+            val sqlite = upgraded.openHelper.writableDatabase
+            assertEquals(8, sqlite.version)
+            sqlite.query(
+                """
+                SELECT title, details, sessionId, createdAtEpochMs, eventId,
+                       deviceId, sequence, schemaVersion, uniqueCode
+                FROM diagnostic_events WHERE eventId = 'legacy-v7-event'
+                """.trimIndent()
+            ).use { cursor ->
+                assertTrue("Legacy report must remain after migration", cursor.moveToFirst())
+                assertEquals("Preserve report", cursor.getString(0))
+                assertEquals("Keep all report details", cursor.getString(1))
+                assertEquals("session-v7", cursor.getString(2))
+                assertEquals(1730000000000L, cursor.getLong(3))
+                assertEquals("legacy-v7-event", cursor.getString(4))
+                assertEquals("legacy-v7-device", cursor.getString(5))
+                assertEquals(91L, cursor.getLong(6))
+                assertEquals(1, cursor.getInt(7))
+                assertEquals("Plaintext authentication code must be redacted", "", cursor.getString(8))
+                assertTrue("No duplicate report should be created", !cursor.moveToNext())
+            }
+        } finally {
+            upgraded.close()
+            context.deleteDatabase(databaseName)
+        }
+    }
+
+
 }
