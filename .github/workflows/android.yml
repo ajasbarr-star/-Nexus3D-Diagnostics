@@ -19,6 +19,7 @@ on:
       - fix/diagnostics-db-migration-4-5-20261129
       - fix/local-device-monitor-security-v7-20261129
       - feature/shared-identity-realtime-bridge-20261129
+      - feature/device-identity-recovery-20261130
   pull_request:
     branches:
       - feature/automatic-device-release-beta-management
