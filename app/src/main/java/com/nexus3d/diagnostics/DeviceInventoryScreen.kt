@@ -180,6 +180,7 @@ fun DeviceInventoryScreen(
                             Text("Registration: ${if (registered) "ACTIVE" else device.status.uppercase()}")
                             Text("Registration Method: ${device.registrationMethod}")
                             Text("Connection: Nexus3D Editor APK is ${if (diagnosticsBridgeConnected) "CONNECTED" else "DISCONNECTED"} to Nexus3D Diagnostics APK")
+                            Text("Realtime Report Receiver: ${if (diagnosticsBridgeConnected) "ACTIVE • READY TO RECEIVE REALTIME REPORTS" else "WAITING FOR VERIFIED EDITOR CONNECTION"}")
                             Text("Cloud Inventory: ${if (cloudInventoryConnected) "CONNECTED" else "DISCONNECTED"} • Editor Cloud Presence: ${if (online) "ONLINE" else "OFFLINE"}")
                         }
                         InventoryCollapsePanel("Nexus3D User Reports", "${deviceEvents.size} report(s) from this device", reportsExpanded, { reportsExpanded = !reportsExpanded }) {
