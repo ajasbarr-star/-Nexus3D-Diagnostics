@@ -218,15 +218,12 @@ fun DeviceInventoryScreen(
                     Text("Local IPC Registrations", style = MaterialTheme.typography.titleMedium)
                     Text("Offline-first registrations received directly from the Editor APK. These do not depend on cloud inventory.", style = MaterialTheme.typography.bodySmall)
                     localOnlyRegistrations.forEach { registration ->
-                        val active = bridgeAuthenticated &&
-                            bridgeConnectedDeviceId.equals(registration.deviceId, ignoreCase = true) &&
-                            bridgeLastRecordId == registration.id &&
-                            bridgeLastConnectedAt > 0L &&
-                            System.currentTimeMillis() - bridgeLastConnectedAt <= 75_000L
+                        val heartbeatAge = System.currentTimeMillis() - registration.lastSeenAtEpochMs
+                        val active = heartbeatAge in -60_000L..75_000L
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text("Nexus3D Unique ID No.: ${registration.deviceId}")
-                                Text("Nexus3D Unique Code: RECEIVED & VERIFIED")
+                                Text("Nexus3D Unique Code: PROTECTED")
                                 Text("Nexus3D APK Diagnostics Record ID: ${registration.id}")
                                 Text("Receiver Status: ${if (active) "ACTIVE • READY TO RECEIVE REALTIME REPORTS" else "WAITING FOR EDITOR HEARTBEAT"}")
                                 Text("Last Local Contact: ${formatDeviceEventTimestamp(registration.lastSeenAtEpochMs)}", style = MaterialTheme.typography.bodySmall)
