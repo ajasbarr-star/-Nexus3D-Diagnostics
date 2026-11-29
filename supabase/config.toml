@@ -24,3 +24,11 @@ verify_jwt = false
 
 [functions.owner-admin]
 verify_jwt = true
+
+# Recovery grant issuance requires a verified Owner Admin JWT.
+[functions.issue-device-recovery]
+verify_jwt = true
+
+# Recovery completion is authorized only by a random, short-lived one-time grant.
+[functions.complete-device-recovery]
+verify_jwt = false
