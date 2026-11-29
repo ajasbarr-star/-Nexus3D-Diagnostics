@@ -84,7 +84,7 @@ class DiagnosticsDatabaseMigrationTest {
         val upgradedDatabase = DiagnosticsDatabase.open(context, databaseName)
         try {
             val migratedSqlite = upgradedDatabase.openHelper.writableDatabase
-            assertEquals("Room database must be upgraded to schema version 7", 7, migratedSqlite.version)
+            assertEquals("Room database must be upgraded to schema version 8", 8, migratedSqlite.version)
 
             migratedSqlite.query(
                 """
