@@ -8,7 +8,6 @@ import android.net.Uri
 import android.os.Binder
 import android.os.Bundle
 import android.util.Log
-import androidx.room.Room
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -22,17 +21,7 @@ import java.security.MessageDigest
  */
 class DiagnosticBridgeProvider : ContentProvider() {
     private val database by lazy {
-        Room.databaseBuilder(
-            requireNotNull(context).applicationContext,
-            DiagnosticsDatabase::class.java,
-            "nexus3d-diagnostics.db"
-        ).addMigrations(
-            DiagnosticsDatabase.MIGRATION_1_2,
-            DiagnosticsDatabase.MIGRATION_2_3,
-            DiagnosticsDatabase.MIGRATION_3_4,
-            DiagnosticsDatabase.MIGRATION_4_5
-        )
-            .build()
+        DiagnosticsDatabase.open(requireNotNull(context).applicationContext)
     }
 
     override fun onCreate(): Boolean {
