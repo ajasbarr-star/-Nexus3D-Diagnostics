@@ -16,16 +16,21 @@ object DeviceRecoveryGrantStore {
         val normalizedId = installationId.lowercase(Locale.ROOT)
         require(normalizedId.matches(Regex("^[0-9a-f-]{36}$")))
         require(value.matches(Regex("(?i)^[0-9a-f]{64}$")))
-        val parser = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSX", java.util.Locale.US).apply {
+        // Postgres may return microsecond fractions and an ISO +00:00 offset.
+        val normalizedExpiry = expiresAt.replace(
+            Regex("\\.(\\d{3})\\d+(?=Z$|[+-]\\d{2}:\\d{2}$)"),
+            ".$1"
+        )
+        val parser = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSXXX", java.util.Locale.US).apply {
             timeZone = java.util.TimeZone.getTimeZone("UTC")
             isLenient = false
         }
-        val expiresAtMs = runCatching { requireNotNull(parser.parse(expiresAt)).time }.getOrElse {
-            val fallback = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssX", java.util.Locale.US).apply {
+        val expiresAtMs = runCatching { requireNotNull(parser.parse(normalizedExpiry)).time }.getOrElse {
+            val fallback = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", java.util.Locale.US).apply {
                 timeZone = java.util.TimeZone.getTimeZone("UTC")
                 isLenient = false
             }
-            requireNotNull(fallback.parse(expiresAt)).time
+            requireNotNull(fallback.parse(normalizedExpiry)).time
         }
         require(expiresAtMs > System.currentTimeMillis())
         val encrypted = BridgeIdentityCrypto.encrypt(value)
