@@ -72,11 +72,9 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ error: "device_credential_create_failed" }, 500);
   }
 
-  const { error: auditError } = await admin.from("device_identity_audit").insert({
-    device_id: created.id,
-    installation_id: created.installation_id,
-    actor_user_id: null,
-    action: "new_installation_registered",
+  const { error: auditError } = await admin.rpc("record_nexus3d_new_installation", {
+    p_device_id: created.id,
+    p_installation_id: created.installation_id,
   });
   if (auditError) {
     await admin.from("device_tokens").delete().eq("device_id", created.id);
