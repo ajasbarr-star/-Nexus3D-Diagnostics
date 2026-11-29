@@ -36,6 +36,41 @@ revoke all on public.device_recovery_challenges, public.device_identity_audit
 grant select, insert, update, delete on public.device_recovery_challenges,
   public.device_identity_audit to service_role;
 
+create or replace function public.record_nexus3d_new_installation(
+  p_device_id uuid,
+  p_installation_id uuid
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $
+begin
+  if p_device_id is null or p_installation_id is null then
+    raise exception 'invalid_installation_audit_request' using errcode = '22023';
+  end if;
+
+  if not exists (
+    select 1 from public.devices d
+     where d.id = p_device_id
+       and d.installation_id = p_installation_id
+  ) then
+    raise exception 'installation_audit_device_mismatch' using errcode = 'P0001';
+  end if;
+
+  insert into public.device_identity_audit(
+    device_id, installation_id, actor_user_id, action
+  ) values (
+    p_device_id, p_installation_id, null, 'new_installation_registered'
+  );
+end;
+$;
+
+revoke all on function public.record_nexus3d_new_installation(uuid, uuid)
+  from public, anon, authenticated;
+grant execute on function public.record_nexus3d_new_installation(uuid, uuid)
+  to service_role;
+
 create or replace function public.issue_nexus3d_device_recovery(
   p_installation_id uuid,
   p_issued_by uuid,
