@@ -29,7 +29,8 @@ class DiagnosticBridgeProvider : ContentProvider() {
         ).addMigrations(
             DiagnosticsDatabase.MIGRATION_1_2,
             DiagnosticsDatabase.MIGRATION_2_3,
-            DiagnosticsDatabase.MIGRATION_3_4
+            DiagnosticsDatabase.MIGRATION_3_4,
+            DiagnosticsDatabase.MIGRATION_4_5
         )
             .build()
     }
@@ -82,6 +83,10 @@ class DiagnosticBridgeProvider : ContentProvider() {
                 ?: reject("Missing event ID at index $index")
             val deviceId = item.optString("deviceId").takeIf { it.isNotBlank() }
                 ?: "local-bridge-unknown"
+            val uniqueCode = item.optString("uniqueCode").trim()
+            if (!uniqueCode.matches(Regex("(?i)^N3D-[0-9A-F]{32}$"))) {
+                reject("Missing or invalid installation Unique Code at index $index")
+            }
             val sequence = item.optLong("sequence", timestamp)
             val schemaVersion = item.optInt("schemaVersion", 1)
 
@@ -107,7 +112,8 @@ class DiagnosticBridgeProvider : ContentProvider() {
                 eventId = eventId,
                 deviceId = deviceId,
                 sequence = sequence,
-                schemaVersion = schemaVersion
+                schemaVersion = schemaVersion,
+                uniqueCode = uniqueCode
             )
         }
 
