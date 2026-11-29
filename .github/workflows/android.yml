@@ -13,6 +13,7 @@ on:
       - repair/diagnostics-security-hardening-20261128
       - repair/ipc-migration-consent
       - repair/build326-from-build325-baseline
+      - fix/receiver-ipc-ingest-observability-20261129
   pull_request:
     branches:
       - feature/automatic-device-release-beta-management
