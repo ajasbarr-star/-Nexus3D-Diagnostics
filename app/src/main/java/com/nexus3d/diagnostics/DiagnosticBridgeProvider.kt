@@ -79,23 +79,23 @@ class DiagnosticBridgeProvider : ContentProvider() {
             val sessionId = item.optString("sessionId").takeIf { it.isNotBlank() }
             val timestamp = item.optLong("timestampEpochMs", System.currentTimeMillis())
             val eventId = item.optString("eventId").takeIf { it.isNotBlank() }
-                ?: reject("$msg at index $index")
+                ?: reject("Missing event ID at index $index")
             val deviceId = item.optString("deviceId").takeIf { it.isNotBlank() }
                 ?: "local-bridge-unknown"
             val sequence = item.optLong("sequence", timestamp)
             val schemaVersion = item.optInt("schemaVersion", 1)
 
-            if (!isUuid(eventId)) reject("$msg at index $index")
+            if (!isUuid(eventId)) reject("Invalid event ID at index $index")
             if (deviceId != "local-bridge-unknown" && !isUuid(deviceId)) {
-                reject("$msg at index $index")
+                reject("Invalid device ID at index $index")
             }
-            if (sequence < 0L) reject("$msg at index $index")
-            if (schemaVersion != 1) reject("$msg at index $index")
-            if (source !in ALLOWED_SOURCES) reject("$msg at index $index")
-            if (severity !in ALLOWED_SEVERITIES) reject("$msg at index $index")
-            if (title.isBlank() || title.length > 240) reject("$msg at index $index")
-            if (details.length > MAX_DETAILS_CHARS) reject("$msg at index $index")
-            if (sessionId != null && sessionId.length > 128) reject("$msg at index $index")
+            if (sequence < 0L) reject("Invalid event sequence at index $index")
+            if (schemaVersion != 1) reject("Unsupported event schema version at index $index")
+            if (source !in ALLOWED_SOURCES) reject("Unsupported event source=$source at index $index")
+            if (severity !in ALLOWED_SEVERITIES) reject("Unsupported event severity=$severity at index $index")
+            if (title.isBlank() || title.length > 240) reject("Invalid event title at index $index")
+            if (details.length > MAX_DETAILS_CHARS) reject("Event details exceed the limit at index $index")
+            if (sessionId != null && sessionId.length > 128) reject("Invalid session ID at index $index")
 
             accepted += DiagnosticEvent(
                 source = source,
