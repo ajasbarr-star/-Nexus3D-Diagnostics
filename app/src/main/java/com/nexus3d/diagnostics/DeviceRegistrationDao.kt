@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface DeviceRegistrationDao {
@@ -18,6 +19,9 @@ interface DeviceRegistrationDao {
 
     @Query("UPDATE device_registrations SET lastSeenAtEpochMs = :timestamp WHERE id = :recordId")
     suspend fun updateLastSeen(recordId: Long, timestamp: Long): Int
+
+    @Query("SELECT * FROM device_registrations ORDER BY lastSeenAtEpochMs DESC")
+    fun observeAll(): Flow<List<DeviceRegistration>>
 
     @Query("SELECT COUNT(*) FROM device_registrations")
     suspend fun count(): Int
