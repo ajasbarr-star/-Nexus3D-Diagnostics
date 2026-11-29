@@ -5,7 +5,7 @@ begin;
 create table if not exists public.device_recovery_challenges (
   id uuid primary key default gen_random_uuid(),
   device_id uuid not null references public.devices(id) on delete cascade,
-  issued_by uuid not null references auth.users(id) on delete restrict,
+  issued_by uuid not null references auth.users(id) on delete cascade,
   grant_hash text not null unique check (grant_hash ~ '^[a-f0-9]{64}$'),
   created_at timestamptz not null default now(),
   expires_at timestamptz not null,
@@ -18,9 +18,9 @@ create index if not exists device_recovery_challenges_device_idx
 
 create table if not exists public.device_identity_audit (
   id uuid primary key default gen_random_uuid(),
-  device_id uuid not null references public.devices(id) on delete restrict,
+  device_id uuid references public.devices(id) on delete set null,
   installation_id uuid not null,
-  actor_user_id uuid references auth.users(id) on delete restrict,
+  actor_user_id uuid references auth.users(id) on delete set null,
   action text not null check (action in ('recovery_grant_issued', 'identity_restored', 'recovery_grant_expired', 'new_installation_registered')),
   occurred_at timestamptz not null default now(),
   challenge_id uuid references public.device_recovery_challenges(id) on delete set null
