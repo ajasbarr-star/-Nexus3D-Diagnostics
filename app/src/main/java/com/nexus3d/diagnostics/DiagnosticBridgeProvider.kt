@@ -130,7 +130,8 @@ class DiagnosticBridgeProvider : ContentProvider() {
                 deviceId = deviceId,
                 sequence = sequence,
                 schemaVersion = schemaVersion,
-                uniqueCode = uniqueCode
+                // Unique Code authenticates the IPC call only; never copy it into reports.
+                uniqueCode = ""
             )
         }
 
