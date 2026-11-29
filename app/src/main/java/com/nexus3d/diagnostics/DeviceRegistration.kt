@@ -1,12 +1,13 @@
 package com.nexus3d.diagnostics
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /**
  * One canonical local registration for each Nexus3D Editor installation.
- * The Unique Code is never stored in plaintext here; only its SHA-256 digest is kept.
+ * Unique Code is encrypted with Android Keystore; only its SHA-256 digest is indexed.
  */
 @Entity(
     tableName = "device_registrations",
@@ -20,5 +21,7 @@ data class DeviceRegistration(
     val deviceId: String,
     val uniqueCodeHash: String,
     val firstSeenAtEpochMs: Long,
-    val lastSeenAtEpochMs: Long
+    val lastSeenAtEpochMs: Long,
+    @ColumnInfo(defaultValue = "''") val uniqueCodeIv: String = "",
+    @ColumnInfo(defaultValue = "''") val uniqueCodeCiphertext: String = ""
 )
