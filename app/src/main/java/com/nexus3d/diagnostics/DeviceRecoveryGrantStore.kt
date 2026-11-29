@@ -21,16 +21,20 @@ object DeviceRecoveryGrantStore {
             Regex("\\.(\\d{3})\\d+(?=Z$|[+-]\\d{2}:\\d{2}$)"),
             ".$1"
         )
-        val parser = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSXXX", java.util.Locale.US).apply {
+        // Use the legacy RFC-822 offset parser for compatibility with minSdk 23.
+        val normalizedOffsetExpiry = normalizedExpiry
+            .replace(Regex("Z$"), "+0000")
+            .replace(Regex("([+-]\\d{2}):(\\d{2})$"), "$1$2")
+        val parser = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSZ", java.util.Locale.US).apply {
             timeZone = java.util.TimeZone.getTimeZone("UTC")
             isLenient = false
         }
-        val expiresAtMs = runCatching { requireNotNull(parser.parse(normalizedExpiry)).time }.getOrElse {
-            val fallback = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", java.util.Locale.US).apply {
+        val expiresAtMs = runCatching { requireNotNull(parser.parse(normalizedOffsetExpiry)).time }.getOrElse {
+            val fallback = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssZ", java.util.Locale.US).apply {
                 timeZone = java.util.TimeZone.getTimeZone("UTC")
                 isLenient = false
             }
-            requireNotNull(fallback.parse(normalizedExpiry)).time
+            requireNotNull(fallback.parse(normalizedOffsetExpiry)).time
         }
         require(expiresAtMs > System.currentTimeMillis())
         val encrypted = BridgeIdentityCrypto.encrypt(value)
