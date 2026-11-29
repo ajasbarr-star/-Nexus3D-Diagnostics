@@ -119,6 +119,8 @@ fun DeviceInventoryScreen(
                 var infoExpanded by remember(deviceExpandedKey) { mutableStateOf(false) }
                 var apkExpanded by remember(deviceExpandedKey) { mutableStateOf(false) }
                 var reportsExpanded by remember(deviceExpandedKey) { mutableStateOf(false) }
+                var recoveryMessage by remember(deviceExpandedKey) { mutableStateOf<String?>(null) }
+                var preparingRecovery by remember(deviceExpandedKey) { mutableStateOf(false) }
                 val online = isDevicePresenceOnline(device.presenceState, device.lastActiveAt)
                 val localRegistration = localRegistrations.firstOrNull { it.deviceId.equals(device.id, ignoreCase = true) }
                 // Use each installation's own persisted heartbeat, never one global last-device slot.
@@ -153,6 +155,46 @@ fun DeviceInventoryScreen(
                             Text("GPU: ${device.gpuInfo.ifBlank { "Not reported" }}")
                             Text("RAM: ${formatHardwareBytes(device.ramBytes)}")
                             Text("ROM: ${formatHardwareBytes(device.romBytes)}")
+                            OutlinedButton(
+                                onClick = {
+                                    scope.launch {
+                                        preparingRecovery = true
+                                        recoveryMessage = null
+                                        try {
+                                            val local = localRegistration
+                                                ?: error("This phone has no local Diagnostics identity record for this installation.")
+                                            val localCode = BridgeIdentityCrypto.decrypt(
+                                                local.uniqueCodeIv,
+                                                local.uniqueCodeCiphertext
+                                            ) ?: error("The encrypted Unique Code is unavailable on this phone.")
+                                            require(localCode.matches(Regex("(?i)^N3D-[0-9A-F]{32}$"))) {
+                                                "The local Unique Code failed integrity validation."
+                                            }
+                                            val grant = repository.issueDeviceRecoveryGrant(device.id)
+                                            require(DeviceRecoveryGrantStore.save(
+                                                context,
+                                                grant.installationId,
+                                                grant.grant,
+                                                grant.expiresAt
+                                            )) { "Unable to securely save the one-time recovery grant." }
+                                            recoveryMessage = "Restore prepared for this device. Open Nexus3D Editor on this same phone and choose Restore Existing Device within 5 minutes."
+                                        } catch (exception: Exception) {
+                                            recoveryMessage = exception.message ?: "Unable to prepare device recovery."
+                                        } finally {
+                                            preparingRecovery = false
+                                        }
+                                    }
+                                },
+                                enabled = localRegistration != null && !preparingRecovery
+                                    && localRegistration.uniqueCodeIv.isNotBlank()
+                                    && localRegistration.uniqueCodeCiphertext.isNotBlank()
+                            ) {
+                                Text(if (preparingRecovery) "Preparing…" else "Prepare Restore")
+                            }
+                            recoveryMessage?.let {
+                                Text(it, style = MaterialTheme.typography.bodySmall,
+                                    color = if (it.startsWith("Restore prepared")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+                            }
                         }
                         InventoryCollapsePanel("Nexus3D APK INFO", "Version, status and activity", apkExpanded, { apkExpanded = !apkExpanded }) {
                             Text("User Status: ${if (online) "ONLINE" else "OFFLINE"}", color = if (online) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
