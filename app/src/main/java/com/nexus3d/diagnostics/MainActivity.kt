@@ -227,7 +227,7 @@ internal fun DiagnosticsHome(database: DiagnosticsDatabase, cloudAccountReposito
                     Column(Modifier.fillMaxSize().padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
                         when(screen) {
                             DiagnosticsScreen.ZIP_RECORDS -> ZipRecordsScreen(database,onBack={screen=DiagnosticsScreen.HOME})
-                            DiagnosticsScreen.DEVICE_INVENTORY -> DeviceInventoryScreen(cloudAccountRepository,onBack={screen=DiagnosticsScreen.HOME},onOpenCloudAccount={screen=DiagnosticsScreen.HOME;rightOpen=false;leftOpen=true;leftExpanded="Admin Profile"})
+                            DiagnosticsScreen.DEVICE_INVENTORY -> DeviceInventoryScreen(cloudAccountRepository,database=database,onBack={screen=DiagnosticsScreen.HOME},onOpenCloudAccount={screen=DiagnosticsScreen.HOME;rightOpen=false;leftOpen=true;leftExpanded="Admin Profile"})
                             DiagnosticsScreen.EVENTS -> {
                                 ScreenHeader("REPORT"){screen=DiagnosticsScreen.HOME}
                                 EventFilters(searchText,{searchText=it},severityFilter,{severityFilter=it})
@@ -284,6 +284,7 @@ internal fun DiagnosticsHome(database: DiagnosticsDatabase, cloudAccountReposito
                         DrawerSection("Device Inventory","Registered Nexus3D Editor installations",leftExpanded=="Device Inventory",{leftExpanded=if(leftExpanded=="Device Inventory")"" else "Device Inventory"}) {
                             DeviceInventoryScreen(
                                 cloudAccountRepository,
+                                database = database,
                                 onBack={},
                                 onOpenCloudAccount={leftExpanded="Admin Profile"},
                                 inline=true,
