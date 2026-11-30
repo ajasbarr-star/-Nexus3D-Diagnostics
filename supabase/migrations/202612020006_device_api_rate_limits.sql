@@ -31,7 +31,7 @@ declare
   v_allowed boolean := false;
 begin
   if p_installation_id is null
-     or p_endpoint not in ('auto-register', 'presence', 'ingest-events')
+     or p_endpoint not in ('auto-register', 'presence', 'ingest-events', 'report-installation')
      or p_max_requests not between 1 and 1000
      or p_window_seconds not between 1 and 3600 then
     raise exception 'invalid_device_rate_limit_request' using errcode = '22023';
