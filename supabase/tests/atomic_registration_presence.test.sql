@@ -510,6 +510,7 @@ select throws_ok(
     (select id from public.workspaces where owner_id = '77777777-7777-4777-8777-777777777777'),
     'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
     repeat('f', 64),
+    null,
     'TestMaker',
     'AutoPhone',
     '13',
@@ -520,7 +521,7 @@ select throws_ok(
     '2.0.0',
     200,
     200
-  )$$,
+  )$,
   'P0001',
   null,
   'automatic registration cannot reactivate a revoked installation'
