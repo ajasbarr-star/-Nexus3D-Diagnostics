@@ -1,5 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { corsHeaders, jsonResponse, sha256Hex, isUuid } from "../_shared/http.ts";
+import { corsHeaders, jsonResponse, sha256Hex, isUuid, readJsonObject, enforceDeviceRateLimit } from "../_shared/http.ts";
 
 const clean = (value: unknown, max = 120) =>
   typeof value === "string" ? value.trim().slice(0, max) : "";
@@ -15,12 +15,9 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ error: "automatic_registration_not_configured" }, 503);
   }
 
-  let body: Record<string, unknown>;
-  try {
-    body = await req.json();
-  } catch {
-    return jsonResponse({ error: "invalid_json" }, 400);
-  }
+  const parsedBody = await readJsonObject(req, 16_384);
+  if (!parsedBody.ok) return jsonResponse({ error: parsedBody.error }, parsedBody.status);
+  const body = parsedBody.value;
 
   const installationId = body.installationId;
   const deviceCode = clean(body.deviceCode, 128);
@@ -39,6 +36,15 @@ Deno.serve(async (req: Request) => {
     Number.isSafeInteger(value) ? Number(value) : null;
 
   const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
+  let withinLimit: boolean;
+  try {
+    withinLimit = await enforceDeviceRateLimit(admin, installationId, "auto-register", 20, 60);
+  } catch (rateError) {
+    console.error("automatic_registration_rate_limit_check_failed", rateError);
+    return jsonResponse({ error: "registration_temporarily_unavailable" }, 503);
+  }
+  if (!withinLimit) return jsonResponse({ error: "rate_limited", retryAfterSeconds: 60 }, 429);
+
   const tokenHash = await sha256Hex(deviceCode);
   const challengeHash = enrollmentChallenge ? await sha256Hex(enrollmentChallenge) : null;
   const { data, error } = await admin.rpc("auto_register_nexus3d_device_atomically", {
