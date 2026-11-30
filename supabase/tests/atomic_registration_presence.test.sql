@@ -135,12 +135,16 @@ select w.id,
     on a.auth_user_id = '77777777-7777-4777-8777-777777777777'
  where w.owner_id = '77777777-7777-4777-8777-777777777777';
 
-select public.issue_nexus3d_auto_enrollment_challenge_atomically(
-  (select id from public.workspaces where owner_id = '77777777-7777-4777-8777-777777777777'),
-  'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
-  (select id from public.nexus3d_admin_accounts where auth_user_id = '77777777-7777-4777-8777-777777777777'),
-  repeat('5', 64)
-);
+do $
+begin
+  perform public.issue_nexus3d_auto_enrollment_challenge_atomically(
+    (select id from public.workspaces where owner_id = '77777777-7777-4777-8777-777777777777'),
+    'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+    (select id from public.nexus3d_admin_accounts where auth_user_id = '77777777-7777-4777-8777-777777777777'),
+    repeat('5', 64)
+  );
+end
+$;
 
 select ok(
   not exists (
