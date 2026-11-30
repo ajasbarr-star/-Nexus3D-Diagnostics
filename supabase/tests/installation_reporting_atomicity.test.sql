@@ -1,6 +1,6 @@
 begin;
 
-select plan(13);
+select plan(12);
 
 insert into auth.users(id, email, email_confirmed_at)
 values
