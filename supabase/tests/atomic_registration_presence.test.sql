@@ -149,24 +149,24 @@ select w.id,
  where w.owner_id = '77777777-7777-4777-8777-777777777777';
 
 select throws_ok(
-  $select public.issue_nexus3d_auto_enrollment_challenge_atomically(
+  $$select public.issue_nexus3d_auto_enrollment_challenge_atomically(
     (select id from public.workspaces where owner_id = '77777777-7777-4777-8777-777777777777'),
     'ffffffff-ffff-4fff-8fff-ffffffffffff',
     (select id from public.nexus3d_admin_accounts where auth_user_id = '77777777-7777-4777-8777-777777777777'),
     repeat('6', 64)
-  )$,
+  )$$,
   'P0001',
   null,
   'installation challenge quota blocks the fourth challenge within thirty minutes'
 );
 
 select throws_ok(
-  $select public.issue_nexus3d_auto_enrollment_challenge_atomically(
+  $$select public.issue_nexus3d_auto_enrollment_challenge_atomically(
     (select id from public.workspaces where owner_id = '77777777-7777-4777-8777-777777777777'),
     'cdcdcdcd-cdcd-4cdc-8cdc-cdcdcdcdcdcd',
     (select id from public.nexus3d_admin_accounts where auth_user_id = '77777777-7777-4777-8777-777777777777'),
     repeat('5', 64)
-  )$,
+  )$$,
   'P0001',
   null,
   'Owner Admin quota blocks the twenty-first challenge within one hour'
