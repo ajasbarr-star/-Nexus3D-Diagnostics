@@ -32,3 +32,7 @@ verify_jwt = true
 # Recovery completion is authorized only by a random, short-lived one-time grant.
 [functions.complete-device-recovery]
 verify_jwt = false
+
+# Manual archive/restore is authorized by a verified Owner Admin session.
+[functions.manage-device-archive]
+verify_jwt = true
