@@ -155,10 +155,10 @@ update public.devices
  where installation_id = '88888888-8888-4888-8888-888888888888';
 
 select throws_ok(
-  $select public.ingest_nexus3d_diagnostic_events(
+  $$select public.ingest_nexus3d_diagnostic_events(
     (select id from public.devices where installation_id = '88888888-8888-4888-8888-888888888888'),
     '[{"event_id":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","session_id":"pgTapSession","sequence":2,"schema_version":1,"source":"NOT_ALLOWED","severity":"INFO","title":"Invalid source","details":"","occurred_at":"2026-11-30T18:00:00Z"}]'::jsonb
-  )$,
+  )$$,
   '23514',
   null,
   'invalid report constraint aborts the atomic ingestion transaction'
