@@ -1,6 +1,7 @@
 name: Nexus3D Diagnostics PR Validation
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - feat/device-inventory-archive-actions-20261130
