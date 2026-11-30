@@ -64,6 +64,7 @@ select throws_ok(
     repeat('d', 64)
   )$$,
   '23505',
+  null,
   'duplicate installation ID fails registration'
 );
 
@@ -119,6 +120,7 @@ select throws_ok(
     124
   )$$,
   '42501',
+  null,
   'invalid device credential is rejected'
 );
 
@@ -158,6 +160,7 @@ select throws_ok(
     '[{"event_id":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","session_id":"pgTapSession","sequence":2,"schema_version":1,"source":"NOT_ALLOWED","severity":"INFO","title":"Invalid source","details":"","occurred_at":"2026-11-30T18:00:00Z"}]'::jsonb
   )$,
   '23514',
+  null,
   'invalid report constraint aborts the atomic ingestion transaction'
 );
 
