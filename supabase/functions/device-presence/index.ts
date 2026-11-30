@@ -29,98 +29,58 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ error: "invalid_presence_state" }, 400);
   }
 
-  const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
-  const { data: device, error: deviceError } = await admin
-    .from("devices")
-    .select("id, workspace_id, status, app_version, app_build_number, app_version_code")
-    .eq("installation_id", installationId)
-    .maybeSingle();
-  if (deviceError) return jsonResponse({ error: "device_lookup_failed" }, 500);
-  if (!device || device.status !== "active") return jsonResponse({ error: "device_not_registered" }, 404);
+  const info = body.deviceInfo && typeof body.deviceInfo === "object" && !Array.isArray(body.deviceInfo)
+    ? body.deviceInfo as Record<string, unknown>
+    : {};
+  const positiveSafeInteger = (value: unknown) =>
+    Number.isSafeInteger(value) && Number(value) > 0 ? Number(value) : null;
+  const nonNegativeSafeInteger = (value: unknown) =>
+    Number.isSafeInteger(value) && Number(value) >= 0 ? Number(value) : null;
 
-  const { data: credential, error: credentialError } = await admin
-    .from("device_tokens")
-    .select("token_hash, revoked_at")
-    .eq("device_id", device.id)
-    .maybeSingle();
-  if (credentialError) return jsonResponse({ error: "credential_lookup_failed" }, 500);
-  if (!credential || credential.revoked_at || credential.token_hash !== await sha256Hex(deviceCode)) {
-    return jsonResponse({ error: "device_credential_invalid" }, 401);
+  const normalizedInfo = {
+    manufacturer: clean(info.manufacturer, 80),
+    model: clean(info.model, 100),
+    androidVersion: clean(info.androidVersion, 40),
+    cpu: clean(info.cpu, 180),
+    gpu: clean(info.gpu, 180),
+    ramBytes: positiveSafeInteger(info.ramBytes),
+    romBytes: positiveSafeInteger(info.romBytes),
+  };
+  const appVersion = clean(body.appVersion, 40);
+  const buildNumber = nonNegativeSafeInteger(body.buildNumber);
+  const versionCode = nonNegativeSafeInteger(body.versionCode);
+
+  const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
+  const [deviceCodeHash] = await Promise.all([sha256Hex(deviceCode)]);
+  const { data: versionHistoryUpdated, error } = await admin.rpc(
+    "update_nexus3d_device_presence_atomically",
+    {
+      p_installation_id: installationId,
+      p_device_code_hash: deviceCodeHash,
+      p_state: state,
+      p_device_info: normalizedInfo,
+      p_app_version: appVersion || null,
+      p_build_number: buildNumber,
+      p_version_code: versionCode,
+    },
+  );
+
+  if (error) {
+    if (error.message?.includes("device_not_registered")) {
+      return jsonResponse({ error: "device_not_registered" }, 404);
+    }
+    if (error.message?.includes("device_credential_invalid")) {
+      return jsonResponse({ error: "device_credential_invalid" }, 401);
+    }
+    console.error("atomic_device_presence_update_failed", error);
+    return jsonResponse({ error: "presence_update_failed" }, 500);
   }
 
   const now = new Date().toISOString();
-  const update: Record<string, unknown> = {
-    presence_state: state,
-    presence_updated_at: now,
-    // Keep the installation's inactivity/archive clock current on authenticated contact.
-    last_seen_at: now,
-  };
-  if (state === "online") update.last_active_at = now;
-
-  // Optional metadata is validated independently. Missing/invalid values never erase
-  // the last known-good Device Info values.
-  const info = body.deviceInfo && typeof body.deviceInfo === "object"
-    ? body.deviceInfo as Record<string, unknown> : {};
-  const manufacturer = clean(info.manufacturer, 80);
-  const model = clean(info.model, 100);
-  const androidVersion = clean(info.androidVersion, 40);
-  const cpuInfo = clean(info.cpu, 180);
-  const gpuInfo = clean(info.gpu, 180);
-  const ramBytes = Number.isSafeInteger(info.ramBytes) && Number(info.ramBytes) > 0 ? Number(info.ramBytes) : null;
-  const romBytes = Number.isSafeInteger(info.romBytes) && Number(info.romBytes) > 0 ? Number(info.romBytes) : null;
-  const appVersion = clean(body.appVersion, 40);
-  const buildNumber = Number.isSafeInteger(body.buildNumber) && Number(body.buildNumber) >= 0
-    ? Number(body.buildNumber) : null;
-  const versionCode = Number.isSafeInteger(body.versionCode) && Number(body.versionCode) >= 0
-    ? Number(body.versionCode) : null;
-
-  if (manufacturer) update.manufacturer = manufacturer;
-  if (model) update.model = model;
-  if (androidVersion) update.android_version = androidVersion;
-  if (cpuInfo) update.cpu_info = cpuInfo;
-  if (gpuInfo) update.gpu_info = gpuInfo;
-  if (ramBytes !== null) update.ram_bytes = ramBytes;
-  if (romBytes !== null) update.rom_bytes = romBytes;
-  if (appVersion) update.app_version = appVersion;
-  if (buildNumber !== null) update.app_build_number = buildNumber;
-  if (versionCode !== null) update.app_version_code = versionCode;
-  if (manufacturer || model) {
-    const deviceName = [manufacturer, model].filter(Boolean).join(" ").slice(0, 100);
-    if (deviceName) update.device_name = deviceName;
-  }
-
-  const versionChanged = Boolean(appVersion) && (
-    appVersion !== (device.app_version ?? "unknown") ||
-    (buildNumber !== null && buildNumber !== device.app_build_number) ||
-    (versionCode !== null && versionCode !== device.app_version_code)
-  );
-
-  const { error: updateError } = await admin.from("devices").update(update).eq("id", device.id);
-  if (updateError) return jsonResponse({ error: "presence_update_failed" }, 500);
-
-  // Record a version-history entry only when the authenticated installed APK
-  // changes; ordinary 45-second heartbeats never create duplicate history rows.
-  if (versionChanged && appVersion) {
-    const { error: historyError } = await admin.from("installation_events").insert({
-      workspace_id: device.workspace_id,
-      device_id: device.id,
-      event_type: "verified",
-      app_version: appVersion,
-      version_code: versionCode,
-      build_number: buildNumber,
-      details: "Installed Nexus3D APK version/build confirmed by authenticated device heartbeat.",
-      occurred_at: now,
-    });
-    if (historyError) {
-      console.error("installation_version_history_write_failed", historyError);
-      return jsonResponse({ error: "installation_version_history_write_failed" }, 500);
-    }
-  }
-
   return jsonResponse({
     presenceState: state,
     lastActiveAt: state === "online" ? now : undefined,
     metadataUpdated: true,
-    versionHistoryUpdated: versionChanged,
+    versionHistoryUpdated: versionHistoryUpdated === true,
   });
 });
