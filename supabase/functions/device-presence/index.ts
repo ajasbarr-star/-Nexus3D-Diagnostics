@@ -1,5 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { corsHeaders, jsonResponse, sha256Hex, isUuid } from "../_shared/http.ts";
+import { corsHeaders, jsonResponse, sha256Hex, isUuid, readJsonObject, enforceDeviceRateLimit } from "../_shared/http.ts";
 
 const clean = (value: unknown, max = 128) =>
   typeof value === "string" ? value.trim().slice(0, max) : "";
@@ -12,12 +12,9 @@ Deno.serve(async (req: Request) => {
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!url || !serviceKey) return jsonResponse({ error: "presence_service_not_configured" }, 503);
 
-  let body: Record<string, unknown>;
-  try {
-    body = await req.json();
-  } catch {
-    return jsonResponse({ error: "invalid_json" }, 400);
-  }
+  const parsedBody = await readJsonObject(req, 16_384);
+  if (!parsedBody.ok) return jsonResponse({ error: parsedBody.error }, parsedBody.status);
+  const body = parsedBody.value;
 
   const installationId = body.installationId;
   const deviceCode = clean(body.deviceCode);
@@ -51,7 +48,16 @@ Deno.serve(async (req: Request) => {
   const versionCode = nonNegativeSafeInteger(body.versionCode);
 
   const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
-  const [deviceCodeHash] = await Promise.all([sha256Hex(deviceCode)]);
+  let withinLimit: boolean;
+  try {
+    withinLimit = await enforceDeviceRateLimit(admin, installationId, "presence", 120, 60);
+  } catch (rateError) {
+    console.error("device_presence_rate_limit_check_failed", rateError);
+    return jsonResponse({ error: "presence_temporarily_unavailable" }, 503);
+  }
+  if (!withinLimit) return jsonResponse({ error: "rate_limited", retryAfterSeconds: 60 }, 429);
+
+  const deviceCodeHash = await sha256Hex(deviceCode);
   const { data: versionHistoryUpdated, error } = await admin.rpc(
     "update_nexus3d_device_presence_atomically",
     {
