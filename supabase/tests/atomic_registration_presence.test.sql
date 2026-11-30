@@ -1,6 +1,6 @@
 begin;
 
-select plan(46);
+select plan(47);
 
 insert into auth.users(id, email, email_confirmed_at)
 values (
@@ -117,6 +117,36 @@ select ok(
     'public.auto_register_nexus3d_device_atomically(uuid,uuid,text,text,text,text,text,text,text,bigint,bigint,text,bigint,bigint)',
     'EXECUTE'),
   'service role can execute automatic registration RPC'
+);
+
+insert into public.nexus3d_auto_enrollment_challenges(
+  workspace_id, installation_id, created_by_admin_id, code_hash,
+  created_at, expires_at, consumed_at
+)
+select w.id,
+       'dddddddd-dddd-4ddd-8ddd-ddddddddddde',
+       a.id,
+       repeat('6', 64),
+       now() - interval '31 days',
+       now() - interval '31 days' + interval '5 minutes',
+       now() - interval '30 days'
+  from public.workspaces w
+  join public.nexus3d_admin_accounts a
+    on a.auth_user_id = '77777777-7777-4777-8777-777777777777'
+ where w.owner_id = '77777777-7777-4777-8777-777777777777';
+
+select ok(
+  public.issue_nexus3d_auto_enrollment_challenge_atomically(
+    (select id from public.workspaces where owner_id = '77777777-7777-4777-8777-777777777777'),
+    'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+    (select id from public.nexus3d_admin_accounts where auth_user_id = '77777777-7777-4777-8777-777777777777'),
+    repeat('5', 64)
+  ) > now()
+  and not exists (
+    select 1 from public.nexus3d_auto_enrollment_challenges
+     where code_hash = repeat('6', 64)
+  ),
+  'challenge issuance prunes expired and consumed challenge records older than thirty days'
 );
 
 -- Exercise both serialized challenge quotas without depending on wall-clock delays.
