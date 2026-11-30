@@ -1,5 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { corsHeaders, isUuid, jsonResponse, sha256Hex } from "../_shared/http.ts";
+import { corsHeaders, isUuid, jsonResponse, sha256Hex, readJsonObject } from "../_shared/http.ts";
 
 function randomHex(bytes = 32): string {
   const value = crypto.getRandomValues(new Uint8Array(bytes));
@@ -32,16 +32,9 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ error: "configured_owner_admin_required" }, 403);
   }
 
-  let body: Record<string, unknown>;
-  try {
-    const parsed = await req.json();
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      return jsonResponse({ error: "invalid_json" }, 400);
-    }
-    body = parsed as Record<string, unknown>;
-  } catch {
-    return jsonResponse({ error: "invalid_json" }, 400);
-  }
+  const parsedBody = await readJsonObject(req, 16_384);
+  if (!parsedBody.ok) return jsonResponse({ error: parsedBody.error }, parsedBody.status);
+  const body = parsedBody.value;
 
   const installationId = body.installationId;
   if (!isUuid(installationId)) return jsonResponse({ error: "invalid_device_id" }, 400);
