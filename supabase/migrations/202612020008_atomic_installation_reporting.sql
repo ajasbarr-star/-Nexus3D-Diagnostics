@@ -15,7 +15,7 @@ create or replace function public.record_nexus3d_installation_report_atomically(
 returns boolean
 language plpgsql
 security definer
-set search_path = pg_catalog, public
+set search_path = ''
 as $$
 declare
   v_device public.devices%rowtype;
@@ -28,6 +28,7 @@ declare
   v_status text;
 begin
   if p_installation_id is null
+     or p_event_type is null
      or p_device_code_hash is null
      or p_device_code_hash !~ '^[a-f0-9]{64}$'
      or p_event_type not in ('launched','downloaded','installed','verified','failed') then
