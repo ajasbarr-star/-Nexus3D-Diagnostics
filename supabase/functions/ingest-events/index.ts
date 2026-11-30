@@ -1,5 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { corsHeaders, isUuid, jsonResponse, sha256Hex } from "../_shared/http.ts";
+import { corsHeaders, isUuid, jsonResponse, sha256Hex, readJsonObject, enforceDeviceRateLimit } from "../_shared/http.ts";
 import { parseDiagnosticEventTimestamp } from "../_shared/event-validation.ts";
 
 const allowedSources = new Set(["RDS_LOGCAT", "RIT_TRACE", "RUNTIME", "WEBGL_SHADER", "SHADOW_MAPS", "MATERIALS_TEXTURES", "DFI_CORE", "MESH_DFI", "ROOT_CAUSE", "SOURCE_AUDIT", "REPORTS"]);
@@ -29,12 +29,21 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ error: "invalid_or_revoked_device_token" }, 401);
   }
 
-  let body: Record<string, unknown>;
-  try { body = await req.json(); } catch { return jsonResponse({ error: "invalid_json" }, 400); }
+  const parsedBody = await readJsonObject(req, 256_000);
+  if (!parsedBody.ok) return jsonResponse({ error: parsedBody.error }, parsedBody.status);
+  const body = parsedBody.value;
   if (!Array.isArray(body.events) || body.events.length < 1 || body.events.length > 50) {
     return jsonResponse({ error: "batch_must_contain_1_to_50_events" }, 400);
   }
-  if (JSON.stringify(body).length > 256_000) return jsonResponse({ error: "payload_too_large" }, 413);
+
+  let withinLimit: boolean;
+  try {
+    withinLimit = await enforceDeviceRateLimit(admin, linkedDevice.installation_id, "ingest-events", 60, 60);
+  } catch (rateError) {
+    console.error("diagnostic_ingest_rate_limit_check_failed", rateError);
+    return jsonResponse({ error: "report_ingest_temporarily_unavailable" }, 503);
+  }
+  if (!withinLimit) return jsonResponse({ error: "rate_limited", retryAfterSeconds: 60 }, 429);
 
   const deviceId = linkedDevice.installation_id;
   const rows = [];
