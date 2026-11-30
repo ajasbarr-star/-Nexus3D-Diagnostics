@@ -240,9 +240,9 @@ internal fun DiagnosticsHome(database: DiagnosticsDatabase, cloudAccountReposito
                         }
                         Text("OFFLINE-FIRST DIAGNOSTIC WORKSPACE", style=MaterialTheme.typography.labelSmall, color=MaterialTheme.colorScheme.secondary)
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                            SummaryCard("Events",events.size.toString(),Modifier.weight(1f))
-                            SummaryCard("RDS LogCat",events.count{it.source=="RDS_LOGCAT"}.toString(),Modifier.weight(1f))
-                            SummaryCard("RIT Trace",events.count{it.source=="RIT_TRACE"}.toString(),Modifier.weight(1f))
+                            SummaryCard("Events",globalEvents.size.toString(),Modifier.weight(1f))
+                            SummaryCard("RDS LogCat",globalEvents.count{it.source=="RDS_LOGCAT"}.toString(),Modifier.weight(1f))
+                            SummaryCard("RIT Trace",globalEvents.count{it.source=="RIT_TRACE"}.toString(),Modifier.weight(1f))
                         }
                         Card(Modifier.fillMaxWidth(), shape=RoundedCornerShape(18.dp)) {
                             Column(Modifier.padding(18.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -253,11 +253,11 @@ internal fun DiagnosticsHome(database: DiagnosticsDatabase, cloudAccountReposito
                         }
                         Text("Quick status",style=MaterialTheme.typography.titleMedium)
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                            SummaryCard("Errors",events.count{it.severity.equals("ERROR",true)||it.severity.equals("FATAL",true)}.toString(),Modifier.weight(1f))
-                            SummaryCard("Warnings",events.count{it.severity.equals("WARN",true)||it.severity.equals("WARNING",true)}.toString(),Modifier.weight(1f))
+                            SummaryCard("Errors",globalEvents.count{it.severity.equals("ERROR",true)||it.severity.equals("FATAL",true)}.toString(),Modifier.weight(1f))
+                            SummaryCard("Warnings",globalEvents.count{it.severity.equals("WARN",true)||it.severity.equals("WARNING",true)}.toString(),Modifier.weight(1f))
                         }
                         Text("Recent activity",style=MaterialTheme.typography.titleMedium)
-                        if(events.isEmpty()) Text("No diagnostic events yet.") else events.take(5).forEach { e ->
+                        if(globalEvents.isEmpty()) Text("No diagnostic events yet.") else globalEvents.take(5).forEach { e ->
                             EventCard(e) { selectedEvent=e; screen=DiagnosticsScreen.EVENT_DETAILS }
                         }
                         Text("Background style: $themeName",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.secondary)
