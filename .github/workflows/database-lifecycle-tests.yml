@@ -1,0 +1,50 @@
+name: Diagnostics Database Lifecycle Tests
+
+on:
+  push:
+    branches:
+      - feat/device-inventory-archive-actions-20261130
+    paths:
+      - 'supabase/migrations/**'
+      - 'supabase/tests/**'
+      - 'supabase/config.toml'
+      - '.github/workflows/database-lifecycle-tests.yml'
+  pull_request:
+    branches:
+      - feature/global-admin-report-receiver-20261201
+    paths:
+      - 'supabase/migrations/**'
+      - 'supabase/tests/**'
+      - 'supabase/config.toml'
+      - '.github/workflows/database-lifecycle-tests.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: diagnostics-database-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  database-lifecycle:
+    name: database-lifecycle
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout Diagnostics source
+        uses: actions/checkout@v4
+
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: 2.122.1
+
+      - name: Start isolated local Supabase stack
+        run: supabase start --exclude gotrue,realtime,storage-api,imgproxy,kong,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+
+      - name: Run PostgreSQL lifecycle and authorization tests
+        run: supabase test db supabase/tests/device_archive_recovery.test.sql
+
+      - name: Stop isolated local Supabase stack
+        if: always()
+        run: supabase stop --no-backup

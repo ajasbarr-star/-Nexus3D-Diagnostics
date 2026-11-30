@@ -25,15 +25,17 @@ export function validateRecoveryGrant(
 }
 
 /**
- * Existing installation may be reactivated only when it is not explicitly
- * revoked and the presented credential is present, unrevoked, and matches.
+ * Active installations may be verified with their original credential.
+ * Archived installations require an explicit Owner Admin restore action;
+ * revoked installations cannot be reactivated.
  */
 export function validateInstallationReactivation(
   deviceStatus: string,
   credential: ExistingCredential | null,
   presentedTokenHash: string,
-): "allowed" | "installation_revoked" | "identity_conflict" {
+): "allowed" | "installation_revoked" | "archived_requires_owner_admin_restore" | "identity_conflict" {
   if (deviceStatus === "revoked") return "installation_revoked";
+  if (deviceStatus === "archived") return "archived_requires_owner_admin_restore";
   if (!credential || credential.revokedAt || credential.tokenHash !== presentedTokenHash) {
     return "identity_conflict";
   }

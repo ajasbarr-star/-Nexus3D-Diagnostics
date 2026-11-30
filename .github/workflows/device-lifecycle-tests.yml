@@ -6,6 +6,7 @@ on:
       - repair/accurate-apk-connection-status
       - feature/automatic-device-release-beta-management
       - feature/device-identity-recovery-20261130
+      - feat/device-inventory-archive-actions-20261130
     paths:
       - 'supabase/functions/**'
       - 'supabase/migrations/**'
@@ -16,6 +17,7 @@ on:
       - feature/nd-supabase-multidevice-phase1
       - feature/automatic-device-release-beta-management
       - feature/device-identity-recovery-20261130
+      - feature/global-admin-report-receiver-20261201
     paths:
       - 'supabase/functions/**'
       - 'supabase/migrations/**'
@@ -39,10 +41,10 @@ jobs:
           deno-version: v2.x
 
       - name: Format lifecycle source and tests
-        run: deno fmt supabase/functions/_shared/device-lifecycle.ts supabase/functions/tests/device-lifecycle.test.ts supabase/functions/issue-device-recovery/index.ts supabase/functions/complete-device-recovery/index.ts
+        run: deno fmt supabase/functions/_shared/device-lifecycle.ts supabase/functions/tests/device-lifecycle.test.ts supabase/functions/issue-device-recovery/index.ts supabase/functions/complete-device-recovery/index.ts supabase/functions/manage-device-archive/index.ts
 
       - name: Check Owner Admin and recovery Edge Functions
-        run: deno check supabase/functions/owner-admin/index.ts supabase/functions/create-enrollment-code/index.ts supabase/functions/register-device/index.ts supabase/functions/auto-register-device/index.ts supabase/functions/issue-device-recovery/index.ts supabase/functions/complete-device-recovery/index.ts
+        run: deno check supabase/functions/owner-admin/index.ts supabase/functions/create-enrollment-code/index.ts supabase/functions/register-device/index.ts supabase/functions/auto-register-device/index.ts supabase/functions/issue-device-recovery/index.ts supabase/functions/complete-device-recovery/index.ts supabase/functions/manage-device-archive/index.ts
 
       - name: Run lifecycle regression tests
         run: deno test --no-check supabase/functions/tests/device-lifecycle.test.ts

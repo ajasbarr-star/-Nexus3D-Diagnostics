@@ -1,0 +1,65 @@
+name: Nexus3D Diagnostics PR Validation
+
+on:
+  push:
+    branches:
+      - feat/device-inventory-archive-actions-20261130
+    paths:
+      - 'app/**'
+      - 'supabase/functions/**'
+      - 'supabase/migrations/**'
+      - 'supabase/config.toml'
+      - '.github/workflows/pr-validation.yml'
+  pull_request:
+    branches:
+      - feature/global-admin-report-receiver-20261201
+    paths:
+      - 'app/**'
+      - 'supabase/functions/**'
+      - 'supabase/migrations/**'
+      - 'supabase/config.toml'
+      - '.github/workflows/pr-validation.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: diagnostics-pr-validation-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout Diagnostics source
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Compile Android sources and run JVM unit tests (no APK packaging)
+        run: gradle :app:testDebugUnitTest
+
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Check Owner Admin, recovery and archive Edge Functions
+        run: deno check supabase/functions/owner-admin/index.ts supabase/functions/create-enrollment-code/index.ts supabase/functions/register-device/index.ts supabase/functions/auto-register-device/index.ts supabase/functions/issue-device-recovery/index.ts supabase/functions/complete-device-recovery/index.ts supabase/functions/manage-device-archive/index.ts
+
+      - name: Run device lifecycle regression tests
+        run: deno test --no-check supabase/functions/tests/device-lifecycle.test.ts
