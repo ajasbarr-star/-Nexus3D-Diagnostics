@@ -259,7 +259,7 @@ select is(
 );
 
 select throws_ok(
-  $select * from public.auto_register_nexus3d_device_atomically(
+  $$select * from public.auto_register_nexus3d_device_atomically(
     (select id from public.workspaces where owner_id = '66666666-6666-4666-8666-666666666666'),
     'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
     repeat('f', 64),
@@ -273,7 +273,7 @@ select throws_ok(
     '9.9.9',
     999,
     999
-  )$,
+  )$$,
   '42501',
   null,
   'automatic registration cannot move an existing installation to another workspace'
