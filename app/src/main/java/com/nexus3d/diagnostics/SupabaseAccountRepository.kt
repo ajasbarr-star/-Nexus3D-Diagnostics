@@ -183,6 +183,27 @@ class SupabaseAccountRepository(context: Context) {
         )
     }
 
+    suspend fun setDeviceArchived(installationId: String, archived: Boolean) = withContext(Dispatchers.IO) {
+        require(installationId.matches(Regex("(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"))) {
+            "Select a valid registered Device ID."
+        }
+        val targetStatus = if (archived) "archived" else "active"
+        val result = request(
+            path = "/functions/v1/manage-device-archive",
+            method = "POST",
+            body = JSONObject()
+                .put("installationId", installationId)
+                .put("action", if (archived) "archive" else "restore"),
+            bearer = freshAccessToken()
+        )
+        if (!result.optBoolean("ok", false)
+            || !result.optString("installationId").equals(installationId, ignoreCase = true)
+            || !result.optString("status").equals(targetStatus, ignoreCase = true)
+        ) {
+            error("The server did not confirm the requested device archive action.")
+        }
+    }
+
     suspend fun fetchOwnerAdminStatus(): OwnerAdminStatus = withContext(Dispatchers.IO) {
         val result = request(
             path = "/functions/v1/owner-admin",
