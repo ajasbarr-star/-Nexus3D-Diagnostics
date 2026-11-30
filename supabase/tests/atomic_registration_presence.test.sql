@@ -1,11 +1,19 @@
 begin;
 
-select plan(25);
+select plan(26);
 
 insert into auth.users(id, email, email_confirmed_at)
 values (
   '77777777-7777-4777-8777-777777777777',
   'nexus3d-atomic-rpc@example.invalid',
+  now()
+)
+on conflict (id) do nothing;
+
+insert into auth.users(id, email, email_confirmed_at)
+values (
+  '66666666-6666-4666-8666-666666666666',
+  'nexus3d-other-workspace@example.invalid',
   now()
 )
 on conflict (id) do nothing;
@@ -248,6 +256,27 @@ select is(
       where installation_id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb')),
   1,
   'repeat automatic registration does not create a duplicate credential'
+);
+
+select throws_ok(
+  $select * from public.auto_register_nexus3d_device_atomically(
+    (select id from public.workspaces where owner_id = '66666666-6666-4666-8666-666666666666'),
+    'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    repeat('f', 64),
+    'Attacker',
+    'OtherWorkspace',
+    '13',
+    'Test CPU',
+    'Test GPU',
+    4096,
+    8192,
+    '9.9.9',
+    999,
+    999
+  )$,
+  '42501',
+  null,
+  'automatic registration cannot move an existing installation to another workspace'
 );
 
 select throws_ok(
