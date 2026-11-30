@@ -112,11 +112,11 @@ begin
   -- this transaction, so later device/token/audit failures roll it back.
   update public.nexus3d_auto_enrollment_challenges as challenge
      set consumed_at = now()
-   where workspace_id = p_workspace_id
-     and installation_id = p_installation_id
-     and code_hash = p_enrollment_challenge_hash
-     and consumed_at is null
-     and expires_at > now()
+   where challenge.workspace_id = p_workspace_id
+     and challenge.installation_id = p_installation_id
+     and challenge.code_hash = p_enrollment_challenge_hash
+     and challenge.consumed_at is null
+     and challenge.expires_at > now()
      and exists (
        select 1 from public.nexus3d_admin_accounts a
         where a.id = challenge.created_by_admin_id
