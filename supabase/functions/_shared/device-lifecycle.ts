@@ -25,8 +25,9 @@ export function validateRecoveryGrant(
 }
 
 /**
- * Existing installation may be reactivated only when it is not explicitly
- * revoked and the presented credential is present, unrevoked, and matches.
+ * Active installations may be verified with their original credential.
+ * Archived installations require an explicit Owner Admin restore action;
+ * revoked installations cannot be reactivated.
  */
 export function validateInstallationReactivation(
   deviceStatus: string,
