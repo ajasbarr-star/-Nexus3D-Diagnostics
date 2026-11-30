@@ -68,6 +68,9 @@ begin
     update public.devices
        set status = p_target_status,
            archived_at = case when p_target_status = 'archived' then now() else null end,
+           -- A manual restore starts a fresh inactivity window so the daily
+           -- stale-device job cannot immediately archive this restored device.
+           last_seen_at = case when p_target_status = 'active' then now() else last_seen_at end,
            presence_state = 'offline',
            presence_updated_at = null
      where id = v_device.id;
@@ -194,7 +197,12 @@ begin
     select d.id, d.installation_id
       from public.devices d
      where d.status = 'active'
-       and d.last_seen_at < now() - make_interval(days => p_inactive_days)
+       -- Match the established production rule and the TypeScript helper:
+       -- archive only when the newest of last_seen_at / last_active_at is stale.
+       and greatest(
+         coalesce(d.last_seen_at, '-infinity'::timestamptz),
+         coalesce(d.last_active_at, '-infinity'::timestamptz)
+       ) < now() - make_interval(days => p_inactive_days)
      order by d.id
      for update skip locked
   loop
