@@ -97,7 +97,7 @@ begin
            device_name = coalesce(nullif(left(concat_ws(' ',
              nullif(left(trim(coalesce(p_manufacturer, '')), 80), ''),
              nullif(left(trim(coalesce(p_model, '')), 100), '')
-           ), 100), ''), device_name),
+           ), 100), ''), public.devices.device_name),
            status = 'active',
            archived_at = null,
            last_seen_at = now(),
