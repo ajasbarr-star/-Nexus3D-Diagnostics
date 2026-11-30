@@ -18,6 +18,13 @@ data class EnrollmentCode(
     val expiresInSeconds: Int
 )
 
+data class AutoEnrollmentChallenge(
+    val installationId: String,
+    val challenge: String,
+    val expiresAt: String,
+    val expiresInSeconds: Int
+)
+
 data class DeviceRecoveryGrant(
     val installationId: String,
     val grant: String,
@@ -155,6 +162,34 @@ class SupabaseAccountRepository(context: Context) {
         EnrollmentCode(code, expiresAt, result.optInt("expiresInSeconds", 600))
     }
 
+
+    suspend fun issueAutoEnrollmentChallenge(installationId: String): AutoEnrollmentChallenge = withContext(Dispatchers.IO) {
+        require(installationId.matches(Regex("(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"))) {
+            "Enter a valid new Editor Installation ID."
+        }
+        val result = request(
+            path = "/functions/v1/issue-auto-enrollment-challenge",
+            method = "POST",
+            body = JSONObject().put("installationId", installationId.lowercase()),
+            bearer = freshAccessToken()
+        )
+        val returnedId = result.optString("installationId")
+        val challenge = result.optString("challenge")
+        val expiresAt = result.optString("expiresAt")
+        if (!returnedId.equals(installationId, ignoreCase = true)
+            || !challenge.matches(Regex("(?i)^[0-9a-f]{48}$"))
+            || expiresAt.isBlank()
+            || !result.optBoolean("singleUse", false)
+        ) {
+            error("The server returned an invalid automatic enrollment challenge.")
+        }
+        AutoEnrollmentChallenge(
+            installationId = returnedId,
+            challenge = challenge,
+            expiresAt = expiresAt,
+            expiresInSeconds = result.optInt("expiresInSeconds", 600)
+        )
+    }
 
     suspend fun issueDeviceRecoveryGrant(installationId: String): DeviceRecoveryGrant = withContext(Dispatchers.IO) {
         require(installationId.matches(Regex("(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"))) {
