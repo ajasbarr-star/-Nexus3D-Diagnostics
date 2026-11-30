@@ -1,5 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { corsHeaders, isUuid, jsonResponse, sha256Hex } from "../_shared/http.ts";
+import { corsHeaders, isUuid, jsonResponse, sha256Hex, readJsonObject } from "../_shared/http.ts";
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -9,16 +9,9 @@ Deno.serve(async (req: Request) => {
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!url || !serviceKey) return jsonResponse({ error: "server_not_configured" }, 503);
 
-  let body: Record<string, unknown>;
-  try {
-    const parsed = await req.json();
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      return jsonResponse({ error: "invalid_json" }, 400);
-    }
-    body = parsed as Record<string, unknown>;
-  } catch {
-    return jsonResponse({ error: "invalid_json" }, 400);
-  }
+  const parsedBody = await readJsonObject(req, 16_384);
+  if (!parsedBody.ok) return jsonResponse({ error: parsedBody.error }, parsedBody.status);
+  const body = parsedBody.value;
 
   const grant = typeof body.recoveryGrant === "string" ? body.recoveryGrant.trim() : "";
   const installationId = body.installationId;
