@@ -1,11 +1,13 @@
 package com.nexus3d.diagnostics
 
 import android.content.Context
+import java.security.MessageDigest
 import java.util.Locale
 
 /**
- * Short-lived one-time recovery grants are encrypted at rest and consumed once
- * by the signature-verified Editor IPC caller.
+ * Short-lived recovery grants are encrypted at rest.
+ * The signed Editor may read a grant, but it is removed only after the Editor
+ * confirms that the restored identity was durably persisted.
  */
 object DeviceRecoveryGrantStore {
     private const val PREFS = "nexus3d_device_recovery_grants"
@@ -29,7 +31,6 @@ object DeviceRecoveryGrantStore {
                 match.groupValues[1] + match.groupValues[2]
             }
 
-        // Use the legacy RFC-822 offset parser for compatibility with minSdk 23.
         val parser = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSZ", java.util.Locale.US).apply {
             timeZone = java.util.TimeZone.getTimeZone("UTC")
             isLenient = false
@@ -54,7 +55,19 @@ object DeviceRecoveryGrantStore {
     }
 
     @Synchronized
-    fun consume(context: Context, installationId: String): Grant? {
+    fun peek(context: Context, installationId: String): Grant? =
+        read(context, installationId, expectedValue = null, consume = false)
+
+    @Synchronized
+    fun consume(context: Context, installationId: String, expectedValue: String? = null): Grant? =
+        read(context, installationId, expectedValue, consume = true)
+
+    private fun read(
+        context: Context,
+        installationId: String,
+        expectedValue: String?,
+        consume: Boolean
+    ): Grant? {
         val normalizedId = installationId.lowercase(Locale.ROOT)
         if (!normalizedId.matches(Regex("^[0-9a-f-]{36}$"))) return null
 
@@ -66,17 +79,26 @@ object DeviceRecoveryGrantStore {
         val ciphertext = prefs.getString(cipherKey, null) ?: return null
         val expiresAt = prefs.getLong(expiryKey, 0L)
 
-        if (expiresAt <= System.currentTimeMillis()) {
+        fun clearExpiredOrInvalid(): Boolean =
             prefs.edit().remove(ivKey).remove(cipherKey).remove(expiryKey).commit()
+
+        if (expiresAt <= System.currentTimeMillis()) {
+            clearExpiredOrInvalid()
             return null
         }
 
         val value = BridgeIdentityCrypto.decrypt(iv, ciphertext)
         if (value == null || !value.matches(Regex("(?i)^[0-9a-f]{64}$"))) {
-            prefs.edit().remove(ivKey).remove(cipherKey).remove(expiryKey).commit()
+            clearExpiredOrInvalid()
             return null
         }
-        if (!prefs.edit().remove(ivKey).remove(cipherKey).remove(expiryKey).commit()) return null
+        if (expectedValue != null && !MessageDigest.isEqual(
+                value.lowercase(Locale.ROOT).toByteArray(),
+                expectedValue.trim().lowercase(Locale.ROOT).toByteArray()
+            )
+        ) return null
+
+        if (consume && !clearExpiredOrInvalid()) return null
         return Grant(normalizedId, value, expiresAt)
     }
 }
