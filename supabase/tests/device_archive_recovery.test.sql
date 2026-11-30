@@ -1,6 +1,6 @@
 begin;
 
-select plan(23);
+select plan(24);
 
 select ok(
   not has_function_privilege('anon', 'public.set_nexus3d_device_archive_status(uuid,uuid,text)', 'EXECUTE'),
@@ -28,6 +28,14 @@ insert into auth.users (id, email, email_confirmed_at)
 values (
   'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
   'nexus3d-pgtap-owner@example.invalid',
+  now()
+)
+on conflict (id) do nothing;
+
+insert into auth.users (id, email, email_confirmed_at)
+values (
+  'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+  'nexus3d-pgtap-nonadmin@example.invalid',
   now()
 )
 on conflict (id) do nothing;
@@ -105,6 +113,17 @@ values
 );
 
 set local role service_role;
+
+select throws_ok(
+  $select * from public.set_nexus3d_device_archive_status(
+    '11111111-1111-4111-8111-111111111111',
+    'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    'archived'
+  )$,
+  '42501',
+  'active_owner_admin_consent_required',
+  'non-admin actor cannot archive a device'
+);
 
 select is(
   (select changed from public.set_nexus3d_device_archive_status(
