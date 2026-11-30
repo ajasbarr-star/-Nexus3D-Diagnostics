@@ -29,7 +29,7 @@ Deno.test("rejects invalid inactivity thresholds", () => {
 });
 
 Deno.test("does not automatically reactivate archived installations", () => {
-  assertEquals(validateInstallationReactivation("active", {
+  assertEquals(validateInstallationReactivation("archived", {
     tokenHash: "abc123",
     revokedAt: null,
   }, "abc123"), "archived_requires_owner_admin_restore");
@@ -51,11 +51,11 @@ Deno.test("rejects revoked installation even if credential matches", () => {
 
 Deno.test("rejects missing, revoked, or mismatched credentials", () => {
   assertEquals(validateInstallationReactivation("active", null, "abc123"), "identity_conflict");
-  assertEquals(validateInstallationReactivation("archived", {
+  assertEquals(validateInstallationReactivation("active", {
     tokenHash: "abc123",
     revokedAt: "2026-11-01T00:00:00.000Z",
   }, "abc123"), "identity_conflict");
-  assertEquals(validateInstallationReactivation("archived", {
+  assertEquals(validateInstallationReactivation("active", {
     tokenHash: "different",
     revokedAt: null,
   }, "abc123"), "identity_conflict");
