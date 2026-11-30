@@ -494,9 +494,6 @@ select is(
     null,
     null,
     null,
-    null,
-    null,
-    null
   )),
   false,
   'repeat registration with the same identity verifies the existing device'
