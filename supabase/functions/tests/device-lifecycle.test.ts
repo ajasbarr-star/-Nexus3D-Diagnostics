@@ -9,6 +9,7 @@ Deno.test("archives active device only when both activity timestamps exceed 30 d
   const now = new Date("2026-11-26T12:00:00.000Z");
   assertEquals(isEligibleForStaleArchive("active", "2026-10-26T11:59:59.000Z", null, now), true);
   assertEquals(isEligibleForStaleArchive("active", "2026-10-01T00:00:00.000Z", "2026-11-01T00:00:00.000Z", now), false);
+  assertEquals(isEligibleForStaleArchive("active", null, "2026-11-25T00:00:00.000Z", now), false);
   assertEquals(isEligibleForStaleArchive("active", null, null, now), true);
 });
 
