@@ -1,6 +1,6 @@
 begin;
 
-select plan(12);
+select plan(16);
 
 insert into auth.users(id, email, email_confirmed_at)
 values
@@ -44,6 +44,23 @@ select
   'beta', 'published', 'atomic-report-b-9.9.9', '13131313-1313-4313-8313-131313131313'
 from public.workspaces w
 where w.owner_id = '13131313-1313-4313-8313-131313131313';
+
+create or replace function public.pgtap_fail_installation_event_insert()
+returns trigger
+language plpgsql
+set search_path = ''
+as $
+begin
+  if new.details = 'force-rollback' then
+    raise exception using errcode = 'P0001', message = 'forced_installation_event_failure';
+  end if;
+  return new;
+end;
+$;
+
+create trigger pgtap_fail_installation_event_insert
+before insert on public.installation_events
+for each row execute function public.pgtap_fail_installation_event_insert();
 
 set local role service_role;
 
@@ -131,6 +148,38 @@ select is(
   'rejected report inserts no partial installation event'
 );
 
+select throws_ok(
+  $select public.record_nexus3d_installation_report_atomically(
+    '15151515-1515-4515-8515-151515151515', repeat('a',64),
+    'installed', '2.0.0', 200, 20,
+    '16161616-1616-4616-8616-161616161616',
+    'force-rollback', null, '{}'::jsonb
+  )$,
+  'P0001',
+  'forced_installation_event_failure',
+  'event-write failure aborts the complete installation report transaction'
+);
+select is(
+  (select app_version from public.devices where id = '14141414-1414-4414-8414-141414141414'),
+  '1.0.1',
+  'event-write failure rolls back the earlier device metadata update'
+);
+select is(
+  (select installed_version from public.release_assignments
+    where device_id = '14141414-1414-4414-8414-141414141414'
+      and release_id = '16161616-1616-4616-8616-161616161616'),
+  '1.0.1',
+  'event-write failure rolls back the earlier release assignment upsert'
+);
+select is(
+  (select count(*)::integer from public.installation_events
+    where device_id = '14141414-1414-4414-8414-141414141414'),
+  2,
+  'event-write failure leaves no partial installation history row'
+);
+
 reset role;
+drop trigger pgtap_fail_installation_event_insert on public.installation_events;
+drop function public.pgtap_fail_installation_event_insert();
 select * from finish();
 rollback;
