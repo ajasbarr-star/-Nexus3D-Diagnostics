@@ -6,7 +6,7 @@ create table if not exists public.nexus3d_device_api_rate_limits (
   installation_id uuid not null,
   endpoint text not null check (endpoint in ('auto-register', 'presence', 'ingest-events', 'report-installation')),
   window_started_at timestamptz not null,
-  request_count integer not null check (request_count > 0),
+  request_count bigint not null check (request_count > 0),
   updated_at timestamptz not null default now(),
   primary key (installation_id, endpoint)
 );
