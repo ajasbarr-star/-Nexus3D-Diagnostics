@@ -1,0 +1,52 @@
+# Diagnostics backend hardening plan
+
+## Scope and safety
+
+This branch is based on the protected Diagnostics branch and contains no live Supabase changes. It does not deploy migrations or Edge Functions, alter production data, merge PRs, or change Editor APK behavior. Preserve all existing Device IDs, device credentials, report history, offline queues, and archive/recovery rules.
+
+## Findings and planned corrections
+
+### P0 — automatic registration abuse
+- Current `auto-register-device` accepts a caller-selected Installation ID and 64-character Device Code without an Owner Admin-issued enrollment proof.
+- Risk: public inventory pollution and forged telemetry for attacker-created device records. Existing device credentials are not thereby disclosed.
+- Plan: require a short-lived, single-use server-issued enrollment challenge bound to the installation ID and workspace; consume it atomically with device + credential + audit creation. Add per-source/IP and workspace quotas where supported, and audit rejected/accepted enrollment attempts without storing raw secrets.
+- Do not silently remove automatic registration until Editor compatibility and the approved enrollment UX are verified.
+
+### P0 — one-time enrollment registration atomicity
+- Current `register-device` consumes the enrollment code before inserting the device, token, and audit record.
+- Plan: replace the multi-request sequence with one service-role-only SQL RPC transaction that validates/consumes the code and creates the device, token hash, and audit event together. Return the plaintext token only from the Edge Function response; never persist it.
+
+### P1 — Device Info/version history atomicity
+- Current `device-presence` updates the device row before inserting an APK version-history event. A history insert failure leaves the version updated, so a retry may not recreate the missing event.
+- Plan: one service-role-only SQL RPC transaction updates presence/metadata and inserts the version-history event when the version tuple changes. Keep heartbeat idempotent and avoid history rows for unchanged versions.
+
+### P1 — report ingestion/activity atomicity
+- Current `ingest-events` upserts reports, then separately updates `last_seen_at` and ignores the update error.
+- Plan: one transaction upserts the deduplicated event batch and updates `last_seen_at`. Preserve the existing (device_id,event_id) idempotency key and acknowledge only after transaction success. Never delete older reports or acknowledge uncommitted events.
+
+### P1 — Owner Admin brute-force controls
+- Add server-side throttling/progressive cooldown and audit events for failed setup-code/Owner Admin enrollment attempts. Avoid locking out the legitimate owner permanently; define recovery and safe reset procedure first.
+
+### P1 — timestamp validation
+- Implemented in this branch: reject malformed timestamps and timestamps more than five minutes in the future.
+- Historical timestamps remain accepted so legitimate offline report queues can upload later. No arbitrary maximum age is imposed.
+
+## Required regression tests before PR is marked ready
+
+1. Enrollment code is consumed only when device, credential hash, and audit row are all committed.
+2. Any registration transaction failure rolls back all rows and leaves a retryable enrollment code when it was not successfully committed.
+3. Concurrent attempts using one enrollment code create at most one device.
+4. Device presence metadata and version-history row commit or roll back together.
+5. Repeated unchanged heartbeats do not create duplicate version-history rows.
+6. Diagnostic report batch and `last_seen_at` commit or roll back together.
+7. Duplicate event IDs remain idempotent; no duplicate report rows are created.
+8. Invalid and excessively future timestamps are rejected; valid old offline timestamps remain accepted.
+9. Archived/revoked devices remain unable to ingest or reactivate through automatic registration.
+10. Existing recovery retry idempotency and archive invalidation tests remain passing.
+
+## Verification gates
+
+- Deno unit tests and Edge Function type checks.
+- SQL migration tests/pgTAP against a disposable local database, including concurrent/rollback cases.
+- Full existing Diagnostics CI validation.
+- No production migration, Edge Function deployment, APK build/install, or PR merge without separate explicit authorization.
