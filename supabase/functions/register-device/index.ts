@@ -20,58 +20,44 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ error: "invalid_enrollment_request" }, 400);
   }
 
-  const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
-  const codeHash = await sha256Hex(code);
-  const { data: workspaceId, error: consumeError } = await admin.rpc(
-    "consume_nexus3d_enrollment_code",
-    { p_code_hash: codeHash },
-  );
-  if (consumeError || !workspaceId) return jsonResponse({ error: "invalid_or_expired_enrollment_code" }, 401);
-
-  const { data: existing } = await admin.from("devices")
-    .select("id")
-    .eq("installation_id", installationId)
-    .maybeSingle();
-  if (existing) return jsonResponse({ error: "installation_already_registered" }, 409);
-
-  const { data: device, error: deviceError } = await admin.from("devices").insert({
-    installation_id: installationId,
-    workspace_id: workspaceId,
-    device_name: deviceName || "Nexus3D device",
-    app_version: appVersion || "unknown",
-    platform: "android",
-    status: "active",
-    last_seen_at: new Date().toISOString(),
-  }).select("id, installation_id, device_name, status").single();
-  if (deviceError || !device) return jsonResponse({ error: "device_registration_failed" }, 500);
-
+  // Generate the credential before the database transaction. Only its hash
+  // enters PostgreSQL; the plaintext is returned once to the registering APK.
   const tokenBytes = crypto.getRandomValues(new Uint8Array(32));
   const deviceToken = Array.from(tokenBytes).map((b) => b.toString(16).padStart(2, "0")).join("");
-  const tokenHash = await sha256Hex(deviceToken);
-  const { error: tokenError } = await admin.from("device_tokens").insert({
-    device_id: device.id,
-    token_hash: tokenHash,
+  const [codeHash, tokenHash] = await Promise.all([
+    sha256Hex(code),
+    sha256Hex(deviceToken),
+  ]);
+
+  const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
+  const { data, error } = await admin.rpc("register_nexus3d_device_atomically", {
+    p_code_hash: codeHash,
+    p_installation_id: installationId,
+    p_device_name: deviceName || "Nexus3D device",
+    p_app_version: appVersion || "unknown",
+    p_token_hash: tokenHash,
   });
-  if (tokenError) {
-    await admin.from("devices").delete().eq("id", device.id);
-    return jsonResponse({ error: "device_credential_create_failed" }, 500);
+
+  if (error || !Array.isArray(data) || data.length !== 1) {
+    if (error?.code === "23505") {
+      return jsonResponse({ error: "installation_already_registered" }, 409);
+    }
+    if (error?.message?.includes("invalid_or_expired_enrollment_code")) {
+      return jsonResponse({ error: "invalid_or_expired_enrollment_code" }, 401);
+    }
+    console.error("atomic_device_registration_failed", error);
+    return jsonResponse({ error: "device_registration_failed" }, 500);
   }
 
-  const { error: auditError } = await admin.rpc("record_nexus3d_new_installation", {
-    p_device_id: device.id,
-    p_installation_id: device.installation_id,
-  });
-  if (auditError) {
-    await admin.from("device_tokens").delete().eq("device_id", device.id);
-    await admin.from("devices").delete().eq("id", device.id);
-    console.error("new_installation_audit_failed", auditError);
-    return jsonResponse({ error: "device_registration_audit_failed" }, 500);
-  }
-
+  const device = data[0] as {
+    installation_id: string;
+    registered_device_name: string;
+    device_status: string;
+  };
   return jsonResponse({
     deviceId: device.installation_id,
-    deviceName: device.device_name,
-    status: device.status,
+    deviceName: device.registered_device_name,
+    status: device.device_status,
     deviceToken,
     registeredAt: new Date().toISOString(),
   }, 201);
