@@ -92,6 +92,44 @@ private enum class DiagnosticsScreen {
 internal fun DiagnosticsHome(database: DiagnosticsDatabase, cloudAccountRepository: SupabaseAccountRepository, onSignOut: () -> Unit) {
     val context = LocalContext.current
     val events by database.eventDao().observeAll().collectAsState(initial = emptyList())
+    var cloudReports by remember { mutableStateOf<List<CloudDiagnosticReport>>(emptyList()) }
+    var cloudReportsError by remember { mutableStateOf<String?>(null) }
+    var cloudReportsLoading by remember { mutableStateOf(true) }
+    val globalEvents = remember(cloudReports) { cloudReports.map { it.asDiagnosticEvent() } }
+
+    // Historical cloud backfill followed by cursor-based automatic sync.
+    LaunchedEffect(cloudAccountRepository) {
+        var cursor: String? = null
+        var offset = 0
+        try {
+            val initial = mutableListOf<CloudDiagnosticReport>()
+            while (true) {
+                val page = cloudAccountRepository.fetchGlobalDiagnosticReports(pageSize = 1000, offset = offset)
+                initial += page
+                if (page.size < 1000) break
+                offset += page.size
+            }
+            cloudReports = initial.distinctBy { it.id }
+            cursor = cloudReports.maxOfOrNull { it.receivedAt }
+            cloudReportsError = null
+        } catch (exception: Exception) {
+            cloudReportsError = exception.message ?: "Unable to load GLOBAL REPORT."
+        } finally { cloudReportsLoading = false }
+        while (true) {
+            kotlinx.coroutines.delay(10_000L)
+            try {
+                val overlap = cursor?.let { runCatching { java.time.Instant.parse(it).minusSeconds(5).toString() }.getOrNull() }
+                val updates = cloudAccountRepository.fetchGlobalDiagnosticReports(afterReceivedAt = overlap, pageSize = 1000)
+                if (updates.isNotEmpty()) {
+                    cloudReports = (cloudReports + updates).distinctBy { it.id }
+                    cursor = cloudReports.maxOfOrNull { it.receivedAt } ?: cursor
+                }
+                cloudReportsError = null
+            } catch (exception: Exception) {
+                cloudReportsError = exception.message ?: "GLOBAL REPORT sync temporarily unavailable."
+            }
+        }
+    }
     val scope = rememberCoroutineScope()
     val prefs = remember { context.getSharedPreferences("nexus3d_diagnostics_appearance", 0) }
     var screen by remember { mutableStateOf(DiagnosticsScreen.HOME) }
@@ -227,7 +265,7 @@ internal fun DiagnosticsHome(database: DiagnosticsDatabase, cloudAccountReposito
                     Column(Modifier.fillMaxSize().padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
                         when(screen) {
                             DiagnosticsScreen.ZIP_RECORDS -> ZipRecordsScreen(database,onBack={screen=DiagnosticsScreen.HOME})
-                            DiagnosticsScreen.DEVICE_INVENTORY -> DeviceInventoryScreen(cloudAccountRepository,database=database,onBack={screen=DiagnosticsScreen.HOME},onOpenCloudAccount={screen=DiagnosticsScreen.HOME;rightOpen=false;leftOpen=true;leftExpanded="Admin Profile"})
+                            DiagnosticsScreen.DEVICE_INVENTORY -> DeviceInventoryScreen(cloudAccountRepository,database=database,onBack={screen=DiagnosticsScreen.HOME},onOpenCloudAccount={screen=DiagnosticsScreen.HOME;rightOpen=false;leftOpen=true;leftExpanded="Admin Profile"},events=globalEvents)
                             DiagnosticsScreen.EVENTS -> {
                                 ScreenHeader("REPORT"){screen=DiagnosticsScreen.HOME}
                                 EventFilters(searchText,{searchText=it},severityFilter,{severityFilter=it})
@@ -288,33 +326,21 @@ internal fun DiagnosticsHome(database: DiagnosticsDatabase, cloudAccountReposito
                                 onBack={},
                                 onOpenCloudAccount={leftExpanded="Admin Profile"},
                                 inline=true,
-                                events=events,
+                                events=globalEvents,
                                 onEventSelected={e->selectedEvent=e;screen=DiagnosticsScreen.EVENT_DETAILS;leftOpen=false}
                             )
                         }
-                        DrawerSection("GLOBAL REPORTS","Consolidated reports across all registered devices • ${events.size} record(s)",leftExpanded=="GLOBAL REPORTS",{leftExpanded=if(leftExpanded=="GLOBAL REPORTS")"" else "GLOBAL REPORTS"}) {
-                            DrawerSection("Full Reports","${events.size} record(s)",leftExpanded=="Full Reports",{leftExpanded=if(leftExpanded=="Full Reports")"" else "Full Reports"}) {
-                                DrawerEventList(events){e->selectedEvent=e;screen=DiagnosticsScreen.EVENT_DETAILS;leftOpen=false}
-                            }
-                            DrawerSection("Error Reports","${events.count{it.severity.equals("ERROR",true)||it.severity.equals("FATAL",true)}} record(s)",leftExpanded=="Error Reports",{leftExpanded=if(leftExpanded=="Error Reports")"" else "Error Reports"}) {
-                                DrawerEventList(events.filter{it.severity.equals("ERROR",true)||it.severity.equals("FATAL",true)}){e->selectedEvent=e;screen=DiagnosticsScreen.EVENT_DETAILS;leftOpen=false}
-                            }
-                            DrawerSection("Warning Reports","${events.count{it.severity.equals("WARN",true)||it.severity.equals("WARNING",true)}} record(s)",leftExpanded=="Warning Reports",{leftExpanded=if(leftExpanded=="Warning Reports")"" else "Warning Reports"}) {
-                                DrawerEventList(events.filter{it.severity.equals("WARN",true)||it.severity.equals("WARNING",true)}){e->selectedEvent=e;screen=DiagnosticsScreen.EVENT_DETAILS;leftOpen=false}
-                            }
-                            DrawerSection("Performance Reports","${events.count{it.source.contains("PERFORMANCE",true)||it.source.contains("PERF",true)}} record(s)",leftExpanded=="Performance Reports",{leftExpanded=if(leftExpanded=="Performance Reports")"" else "Performance Reports"}) {
-                                DrawerEventList(events.filter{it.source.contains("PERFORMANCE",true)||it.source.contains("PERF",true)}){e->selectedEvent=e;screen=DiagnosticsScreen.EVENT_DETAILS;leftOpen=false}
-                            }
-                            DrawerSection("RDS LogCat Reports","${events.count{it.source=="RDS_LOGCAT"}} record(s)",leftExpanded=="RDS LogCat Reports",{leftExpanded=if(leftExpanded=="RDS LogCat Reports")"" else "RDS LogCat Reports"}) {
-                                DrawerEventList(events.filter{it.source=="RDS_LOGCAT"}){e->selectedEvent=e;screen=DiagnosticsScreen.EVENT_DETAILS;leftOpen=false}
-                            }
-                            DrawerSection("RIT Trace Reports","${events.count{it.source=="RIT_TRACE"}} record(s)",leftExpanded=="RIT Trace Reports",{leftExpanded=if(leftExpanded=="RIT Trace Reports")"" else "RIT Trace Reports"}) {
-                                DrawerEventList(events.filter{it.source=="RIT_TRACE"}){e->selectedEvent=e;screen=DiagnosticsScreen.EVENT_DETAILS;leftOpen=false}
-                            }
-                            DrawerSection("Session Reports","${events.count{it.sessionId!=null}} record(s)",leftExpanded=="Session Reports",{leftExpanded=if(leftExpanded=="Session Reports")"" else "Session Reports"}) {
-                                DrawerEventList(events.filter{it.sessionId!=null}){e->selectedEvent=e;screen=DiagnosticsScreen.EVENT_DETAILS;leftOpen=false}
-                            }
-                        }
+                        DrawerSection("GLOBAL REPORTS","All registered Editor devices • "+globalEvents.size+" cloud record(s)",leftExpanded=="GLOBAL REPORTS",{leftExpanded=if(leftExpanded=="GLOBAL REPORTS")"" else "GLOBAL REPORTS"}) {
+    Text("ADMIN-ONLY • SYSTEM-WIDE CLOUD REPORTS",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.primary)
+    Text(if(cloudReportsLoading) "Loading historical cloud reports…" else "Automatic cloud sync • "+globalEvents.size+" stored report(s)")
+    cloudReportsError?.let { Text(it,color=MaterialTheme.colorScheme.error) }
+    DrawerSection("Full Reports",globalEvents.size.toString()+" record(s)",leftExpanded=="Full Reports",{leftExpanded=if(leftExpanded=="Full Reports")"" else "Full Reports"}) { DrawerEventList(globalEvents){e->selectedEvent=e;screen=DiagnosticsScreen.EVENT_DETAILS;leftOpen=false} }
+    DrawerSection("Error Reports",globalEvents.count{it.severity.equals("ERROR",true)||it.severity.equals("FATAL",true)}.toString()+" record(s)",leftExpanded=="Error Reports",{leftExpanded=if(leftExpanded=="Error Reports")"" else "Error Reports"}) { DrawerEventList(globalEvents.filter{it.severity.equals("ERROR",true)||it.severity.equals("FATAL",true)}){e->selectedEvent=e;screen=DiagnosticsScreen.EVENT_DETAILS;leftOpen=false} }
+    DrawerSection("Warning Reports",globalEvents.count{it.severity.equals("WARN",true)||it.severity.equals("WARNING",true)}.toString()+" record(s)",leftExpanded=="Warning Reports",{leftExpanded=if(leftExpanded=="Warning Reports")"" else "Warning Reports"}) { DrawerEventList(globalEvents.filter{it.severity.equals("WARN",true)||it.severity.equals("WARNING",true)}){e->selectedEvent=e;screen=DiagnosticsScreen.EVENT_DETAILS;leftOpen=false} }
+    DrawerSection("RDS LogCat Reports",globalEvents.count{it.source=="RDS_LOGCAT"}.toString()+" record(s)",leftExpanded=="RDS LogCat Reports",{leftExpanded=if(leftExpanded=="RDS LogCat Reports")"" else "RDS LogCat Reports"}) { DrawerEventList(globalEvents.filter{it.source=="RDS_LOGCAT"}){e->selectedEvent=e;screen=DiagnosticsScreen.EVENT_DETAILS;leftOpen=false} }
+    DrawerSection("RIT Trace Reports",globalEvents.count{it.source=="RIT_TRACE"}.toString()+" record(s)",leftExpanded=="RIT Trace Reports",{leftExpanded=if(leftExpanded=="RIT Trace Reports")"" else "RIT Trace Reports"}) { DrawerEventList(globalEvents.filter{it.source=="RIT_TRACE"}){e->selectedEvent=e;screen=DiagnosticsScreen.EVENT_DETAILS;leftOpen=false} }
+    DrawerSection("Session Reports",globalEvents.count{it.sessionId.isNotBlank()}.toString()+" record(s)",leftExpanded=="Session Reports",{leftExpanded=if(leftExpanded=="Session Reports")"" else "Session Reports"}) { DrawerEventList(globalEvents.filter{it.sessionId.isNotBlank()}){e->selectedEvent=e;screen=DiagnosticsScreen.EVENT_DETAILS;leftOpen=false} }
+}
                     }
                 }
 
