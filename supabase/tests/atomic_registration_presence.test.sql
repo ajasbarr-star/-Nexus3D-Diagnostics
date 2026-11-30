@@ -494,7 +494,8 @@ select is(
     null,
     null,
     null
-  )),  false,
+  )),
+  false,
   'repeat registration with the same identity verifies the existing device'
 );
 
