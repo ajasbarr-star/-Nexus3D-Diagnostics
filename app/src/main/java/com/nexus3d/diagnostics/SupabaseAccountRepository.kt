@@ -359,6 +359,73 @@ class SupabaseAccountRepository(context: Context) {
         }
     }
 
+
+    /**
+     * Fetches system-wide diagnostic reports. The backend RLS policy must restrict
+     * this query to the registered Owner Admin; the client never uses a service key.
+     * A null cursor requests the historical snapshot; a timestamp requests new rows.
+     */
+    suspend fun fetchGlobalDiagnosticReports(
+        afterReceivedAt: String? = null,
+        pageSize: Int = 1000,
+        offset: Int = 0
+    ): List<CloudDiagnosticReport> = withContext(Dispatchers.IO) {
+        require(pageSize in 1..1000) { "Invalid report page size." }
+        require(offset >= 0) { "Invalid report offset." }
+        val accessToken = freshAccessToken()
+        val cursorFilter = afterReceivedAt?.let {
+            "&received_at=gt." + URLEncoder.encode(it, "UTF-8")
+        }.orEmpty()
+        val path = "/rest/v1/diagnostic_reports" +
+            "?select=id,device_id,event_id,session_id,sequence,schema_version,source,severity,title,details,occurred_at,received_at," +
+            "devices!inner(installation_id,device_name,workspace_id,workspaces!inner(owner_id,name))" +
+            "&order=received_at.asc,event_id.asc&limit=$pageSize&offset=$offset$cursorFilter"
+        val connection = (URL(SUPABASE_URL + path).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 15_000
+            readTimeout = 30_000
+            setRequestProperty("apikey", SUPABASE_KEY)
+            setRequestProperty("Authorization", "Bearer $accessToken")
+            setRequestProperty("Accept", "application/json")
+        }
+        try {
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val responseText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (status !in 200..299) {
+                error("Unable to load GLOBAL REPORT (HTTP $status): " + responseText.take(220))
+            }
+            val rows = JSONArray(responseText)
+            (0 until rows.length()).map { index ->
+                val row = rows.getJSONObject(index)
+                val device = row.optJSONObject("devices") ?: JSONObject()
+                val workspace = device.optJSONObject("workspaces") ?: JSONObject()
+                CloudDiagnosticReport(
+                    id = row.optString("id"),
+                    deviceRecordId = row.optString("device_id"),
+                    deviceId = device.optString("installation_id"),
+                    deviceName = device.optString("device_name", "Nexus3D device"),
+                    workspaceId = device.optString("workspace_id"),
+                    workspaceName = workspace.optString("name", "Nexus3D Workspace"),
+                    ownerId = workspace.optString("owner_id"),
+                    eventId = row.optString("event_id"),
+                    sessionId = row.optString("session_id"),
+                    sequence = row.optLong("sequence"),
+                    schemaVersion = row.optInt("schema_version", 1),
+                    source = row.optString("source"),
+                    severity = row.optString("severity"),
+                    title = row.optString("title"),
+                    details = row.optString("details"),
+                    occurredAt = row.optString("occurred_at"),
+                    receivedAt = row.optString("received_at")
+                )
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+
     fun signOut() {
         preferences.edit().clear().apply()
     }
@@ -503,3 +570,44 @@ data class InstallationVersion(
     val eventType: String,
     val occurredAt: String?
 )
+
+
+data class CloudDiagnosticReport(
+    val id: String,
+    val deviceRecordId: String,
+    val deviceId: String,
+    val deviceName: String,
+    val workspaceId: String,
+    val workspaceName: String,
+    val ownerId: String,
+    val eventId: String,
+    val sessionId: String,
+    val sequence: Long,
+    val schemaVersion: Int,
+    val source: String,
+    val severity: String,
+    val title: String,
+    val details: String,
+    val occurredAt: String,
+    val receivedAt: String
+) {
+    fun asDiagnosticEvent(): DiagnosticEvent {
+        val timestamp = runCatching {
+            java.time.Instant.parse(occurredAt).toEpochMilli()
+        }.getOrDefault(0L)
+        return DiagnosticEvent(
+            id = eventId.hashCode().toLong(),
+            source = source,
+            severity = severity,
+            title = title,
+            details = details,
+            sessionId = sessionId,
+            createdAtEpochMs = timestamp,
+            eventId = eventId,
+            deviceId = deviceId,
+            sequence = sequence,
+            schemaVersion = schemaVersion
+        )
+    }
+}
+
