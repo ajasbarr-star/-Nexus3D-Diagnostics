@@ -1,6 +1,6 @@
 begin;
 
-select plan(24);
+select plan(29);
 
 select ok(
   not has_function_privilege('anon', 'public.set_nexus3d_device_archive_status(uuid,uuid,text)', 'EXECUTE'),
@@ -215,6 +215,59 @@ select is(
   'active',
   'manual restore returns device to active'
 );
+
+-- A successful recovery can be retried after the client loses the response.
+-- The same grant + same rotated token hash must return success without a
+-- second rotation or duplicate audit entry.
+insert into public.device_recovery_challenges(device_id, issued_by, grant_hash, expires_at)
+values (
+  '11111111-1111-4111-8111-111111111112',
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  repeat('f', 64),
+  now() + interval '5 minutes'
+);
+
+select is(
+  (select device_status from public.complete_nexus3d_device_recovery(
+    repeat('f', 64),
+    '11111111-1111-4111-8111-111111111111',
+    repeat('9', 64)
+  )),
+  'active',
+  'first recovery completion rotates credential and succeeds'
+);
+select is(
+  (select device_status from public.complete_nexus3d_device_recovery(
+    repeat('f', 64),
+    '11111111-1111-4111-8111-111111111111',
+    repeat('9', 64)
+  )),
+  'active',
+  'identical recovery retry succeeds idempotently after challenge consumption'
+);
+select is(
+  (select token_hash from public.device_tokens where device_id = '11111111-1111-4111-8111-111111111112'),
+  repeat('9', 64),
+  'idempotent retry preserves the exact credential hash from first completion'
+);
+select is(
+  (select count(*)::integer from public.device_identity_audit
+    where installation_id = '11111111-1111-4111-8111-111111111111'
+      and action = 'identity_restored'),
+  1,
+  'idempotent retry does not duplicate identity-restored audit'
+);
+select throws_ok(
+  $select * from public.complete_nexus3d_device_recovery(
+    repeat('f', 64),
+    '11111111-1111-4111-8111-111111111111',
+    repeat('8', 64)
+  )$,
+  'P0001',
+  'recovery_grant_invalid_or_used',
+  'same consumed grant cannot authorize a different credential hash'
+);
+
 select throws_ok(
   $$select * from public.set_nexus3d_device_archive_status(
     '33333333-3333-4333-8333-333333333331',
