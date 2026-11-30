@@ -1,6 +1,6 @@
 begin;
 
-select plan(10);
+select plan(14);
 
 insert into auth.users(id, email, email_confirmed_at)
 values (
@@ -120,6 +120,52 @@ select throws_ok(
   )$$,
   '42501',
   'invalid device credential is rejected'
+);
+
+
+select is(
+  public.ingest_nexus3d_diagnostic_events(
+    (select id from public.devices where installation_id = '88888888-8888-4888-8888-888888888888'),
+    '[{"event_id":"99999999-9999-4999-8999-999999999999","session_id":"pgTapSession","sequence":1,"schema_version":1,"source":"RDS_LOGCAT","severity":"INFO","title":"Atomic ingest test","details":"first write","occurred_at":"2026-11-30T18:00:00Z"}]'::jsonb
+  ),
+  1,
+  'diagnostic ingestion inserts a new report'
+);
+
+select is(
+  public.ingest_nexus3d_diagnostic_events(
+    (select id from public.devices where installation_id = '88888888-8888-4888-8888-888888888888'),
+    '[{"event_id":"99999999-9999-4999-8999-999999999999","session_id":"pgTapSession","sequence":1,"schema_version":1,"source":"RDS_LOGCAT","severity":"INFO","title":"Atomic ingest test","details":"duplicate retry","occurred_at":"2026-11-30T18:00:00Z"}]'::jsonb
+  ),
+  0,
+  'duplicate Event ID is acknowledged without inserting another report'
+);
+
+select is(
+  (select count(*)::integer from public.diagnostic_reports
+    where event_id = '99999999-9999-4999-8999-999999999999'),
+  1,
+  'duplicate retry leaves exactly one stored report'
+);
+
+update public.devices
+   set last_seen_at = '2000-01-01T00:00:00Z'
+ where installation_id = '88888888-8888-4888-8888-888888888888';
+
+select throws_ok(
+  $select public.ingest_nexus3d_diagnostic_events(
+    (select id from public.devices where installation_id = '88888888-8888-4888-8888-888888888888'),
+    '[{"event_id":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","session_id":"pgTapSession","sequence":2,"schema_version":1,"source":"NOT_ALLOWED","severity":"INFO","title":"Invalid source","details":"","occurred_at":"2026-11-30T18:00:00Z"}]'::jsonb
+  )$,
+  '23514',
+  'invalid report constraint aborts the atomic ingestion transaction'
+);
+
+select is(
+  (select last_seen_at from public.devices
+    where installation_id = '88888888-8888-4888-8888-888888888888'),
+  '2000-01-01T00:00:00Z'::timestamptz,
+  'failed report insert rolls back the device last_seen_at update'
 );
 
 reset role;
