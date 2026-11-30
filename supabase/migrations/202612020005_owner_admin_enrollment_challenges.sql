@@ -42,7 +42,7 @@ begin
      or p_created_by_admin_id is null
      or p_code_hash is null
      or length(p_code_hash) <> 64
-     or p_code_hash !~ '^[a-f0-9]{64} then
+     or p_code_hash !~ '^[a-f0-9]{64}$' then
     raise exception 'invalid_enrollment_challenge_request' using errcode = '22023';
   end if;
 
