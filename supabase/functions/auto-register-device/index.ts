@@ -41,6 +41,9 @@ Deno.serve(async (req: Request) => {
       tokenHash,
     );
     if (reactivation === "installation_revoked") return jsonResponse({ error: "installation_revoked" }, 403);
+    if (reactivation === "archived_requires_owner_admin_restore") {
+      return jsonResponse({ error: "device_archived_requires_owner_admin_restore" }, 409);
+    }
     if (reactivation === "identity_conflict") return jsonResponse({ error: "installation_identity_conflict" }, 409);
     const { data: updated, error } = await admin.from("devices").update({
       manufacturer, model, android_version: androidVersion,
