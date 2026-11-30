@@ -251,7 +251,7 @@ select is(
 );
 
 select throws_ok(
-  $select * from public.auto_register_nexus3d_device_atomically(
+  $$select * from public.auto_register_nexus3d_device_atomically(
     (select id from public.workspaces where owner_id = '77777777-7777-4777-8777-777777777777'),
     'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
     repeat('e', 64),
@@ -265,7 +265,7 @@ select throws_ok(
     '2.0.0',
     200,
     200
-  )$,
+  )$$,
   '42501',
   null,
   'automatic registration rejects a conflicting device credential'
@@ -275,7 +275,7 @@ update public.devices set status = 'archived', archived_at = now()
  where installation_id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 
 select throws_ok(
-  $select * from public.auto_register_nexus3d_device_atomically(
+  $$select * from public.auto_register_nexus3d_device_atomically(
     (select id from public.workspaces where owner_id = '77777777-7777-4777-8777-777777777777'),
     'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
     repeat('f', 64),
@@ -289,7 +289,7 @@ select throws_ok(
     '2.0.0',
     200,
     200
-  )$,
+  )$$,
   'P0001',
   null,
   'automatic registration cannot bypass Owner Admin archive restore'
@@ -299,7 +299,7 @@ update public.devices set status = 'revoked', archived_at = null
  where installation_id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 
 select throws_ok(
-  $select * from public.auto_register_nexus3d_device_atomically(
+  $$select * from public.auto_register_nexus3d_device_atomically(
     (select id from public.workspaces where owner_id = '77777777-7777-4777-8777-777777777777'),
     'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
     repeat('f', 64),
@@ -313,7 +313,7 @@ select throws_ok(
     '2.0.0',
     200,
     200
-  )$,
+  )$$,
   'P0001',
   null,
   'automatic registration cannot reactivate a revoked installation'
