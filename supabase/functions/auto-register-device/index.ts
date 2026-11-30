@@ -54,8 +54,15 @@ Deno.serve(async (req: Request) => {
       // last_seen_at starts the inactivity window; presence is set only by heartbeat.
       last_seen_at: new Date().toISOString(),
       presence_state: "offline", presence_updated_at: null
-    }).eq("id", existing.id).select("id, installation_id, device_name, status").single();
-    if (error || !updated) return jsonResponse({ error: "device_update_failed" }, 500);
+    // The status predicate closes the read-then-write race with Owner Admin
+    // archival: if archive wins the row lock, this update affects no row.
+    // If registration wins first, the subsequent archive still wins afterward.
+    }).eq("id", existing.id).eq("status", "active")
+      .select("id, installation_id, device_name, status").maybeSingle();
+    if (error) return jsonResponse({ error: "device_update_failed" }, 500);
+    if (!updated) {
+      return jsonResponse({ error: "device_state_changed_retry" }, 409);
+    }
     return jsonResponse({ deviceId: updated.installation_id, deviceRecordId: updated.id, deviceName: updated.device_name, status: updated.status, registered: true }, 200);
   }
 
