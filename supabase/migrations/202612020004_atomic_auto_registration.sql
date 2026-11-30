@@ -54,6 +54,12 @@ begin
    for update;
 
   if found then
+    -- Installation IDs are globally unique; never allow a caller to move an
+    -- existing installation into another workspace, even with its token.
+    if v_device.workspace_id <> p_workspace_id then
+      raise exception 'identity_conflict' using errcode = '42501';
+    end if;
+
     if v_device.status = 'revoked' then
       raise exception 'installation_revoked' using errcode = 'P0001';
     end if;
