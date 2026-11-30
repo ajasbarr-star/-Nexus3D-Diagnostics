@@ -78,4 +78,16 @@ jobs:
 
       - name: Run pgTAP database regression tests
         run: supabase test db
+
+      - name: Verify concurrent device API rate limiting
+        env:
+          DB_URL: ${{ secrets.LOCAL_SUPABASE_DB_URL }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+          DB_URL="$(supabase status -o env | sed -n 's/^DB_URL="\\(.*\\)"$/\\1/p')"
+          test -n "$DB_URL"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -c "DROP TABLE IF EXISTS public.nexus3d_device_api_rate_limit_concurrency_probe; CREATE TABLE public.nexus3d_device_api_rate_limit_concurrency_probe(allowed boolean NOT NULL); DELETE FROM public.nexus3d_device_api_rate_limits WHERE installation_id='12121212-1212-4121-8121-121212121212' AND endpoint='presence';"
+          pgbench -n -c 8 -j 8 -t 10 -f supabase/tests/rate_limit_concurrency.sql "$DB_URL"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -c "DO \\$\\$ BEGIN IF (SELECT count(*) FROM public.nexus3d_device_api_rate_limit_concurrency_probe) <> 80 THEN RAISE EXCEPTION 'expected 80 concurrent attempts'; END IF; IF (SELECT count(*) FROM public.nexus3d_device_api_rate_limit_concurrency_probe WHERE allowed) <> 5 THEN RAISE EXCEPTION 'expected exactly 5 allowed requests'; END IF; IF (SELECT request_count FROM public.nexus3d_device_api_rate_limits WHERE installation_id='12121212-1212-4121-8121-121212121212' AND endpoint='presence') <> 80 THEN RAISE EXCEPTION 'rate-limit counter lost concurrent increments'; END IF; END \\$\\$; DROP TABLE public.nexus3d_device_api_rate_limit_concurrency_probe;"
 # Trigger branch validation after the latest pgTAP delimiter correction.
