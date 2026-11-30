@@ -38,8 +38,13 @@ begin
   if p_workspace_id is null
      or p_installation_id is null
      or p_installation_id = '00000000-0000-0000-0000-000000000000'
-     or p_token_hash is null or p_token_hash !~ '^[a-f0-9]{64}$'
-     or (p_enrollment_challenge_hash is not null and p_enrollment_challenge_hash !~ '^[a-f0-9]{64}$')
+     or p_token_hash is null
+     or length(p_token_hash) <> 64
+     or p_token_hash !~ '^[a-f0-9]{64}'
+     or (p_enrollment_challenge_hash is not null and (
+       length(p_enrollment_challenge_hash) <> 64
+       or p_enrollment_challenge_hash !~ '^[a-f0-9]{64}'
+     ))
      or p_ram_bytes is not null and p_ram_bytes <= 0
      or p_rom_bytes is not null and p_rom_bytes <= 0 then
     raise exception 'invalid_device_identity' using errcode = '22023';
