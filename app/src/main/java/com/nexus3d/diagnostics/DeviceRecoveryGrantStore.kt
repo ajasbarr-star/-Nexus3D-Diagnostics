@@ -66,8 +66,12 @@ object DeviceRecoveryGrantStore {
 
     /**
      * Acknowledgement is idempotent for the last consumed grant. Only a SHA-256
-     * digest is retained, never the recovery secret itself. A newly saved grant
-     * clears the prior tombstone for that installation.
+     * digest is retained, never the recovery secret itself.
+     *
+     * Grant expiry limits recovery authorization, not acknowledgement of an
+     * identity that the trusted Editor has already persisted. Keep the encrypted
+     * grant until that exact acknowledgement arrives, even after the five-minute
+     * recovery window, so a delayed IPC retry can complete safely.
      */
     @Synchronized
     fun acknowledge(context: Context, installationId: String, expectedValue: String): Boolean {
@@ -91,11 +95,6 @@ object DeviceRecoveryGrantStore {
             )
         }
 
-        val expiresAt = prefs.getLong(expiryKey, 0L)
-        if (expiresAt <= System.currentTimeMillis()) {
-            prefs.edit().remove(ivKey).remove(cipherKey).remove(expiryKey).commit()
-            return false
-        }
         val value = BridgeIdentityCrypto.decrypt(iv, ciphertext) ?: return false
         if (!MessageDigest.isEqual(
                 value.lowercase(Locale.ROOT).toByteArray(Charsets.US_ASCII),
@@ -133,17 +132,17 @@ object DeviceRecoveryGrantStore {
         val ciphertext = prefs.getString(cipherKey, null) ?: return null
         val expiresAt = prefs.getLong(expiryKey, 0L)
 
-        fun clearExpiredOrInvalid(): Boolean =
+        fun clearInvalid(): Boolean =
             prefs.edit().remove(ivKey).remove(cipherKey).remove(expiryKey).commit()
 
-        if (expiresAt <= System.currentTimeMillis()) {
-            clearExpiredOrInvalid()
-            return null
-        }
+        // Expired grants cannot be read or consumed for recovery. Do not delete
+        // them here: the trusted Editor may still need to acknowledge a restore
+        // that it persisted before expiry but whose IPC ACK was delayed.
+        if (expiresAt <= System.currentTimeMillis()) return null
 
         val value = BridgeIdentityCrypto.decrypt(iv, ciphertext)
         if (value == null || !value.matches(Regex("(?i)^[0-9a-f]{64}$"))) {
-            clearExpiredOrInvalid()
+            clearInvalid()
             return null
         }
         if (expectedValue != null && !MessageDigest.isEqual(
@@ -152,7 +151,7 @@ object DeviceRecoveryGrantStore {
             )
         ) return null
 
-        if (consume && !clearExpiredOrInvalid()) return null
+        if (consume && !clearInvalid()) return null
         return Grant(normalizedId, value, expiresAt)
     }
 }
