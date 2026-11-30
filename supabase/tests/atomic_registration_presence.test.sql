@@ -521,7 +521,7 @@ select throws_ok(
     '2.0.0',
     200,
     200
-  )$,
+  )$$,
   'P0001',
   null,
   'automatic registration cannot reactivate a revoked installation'
