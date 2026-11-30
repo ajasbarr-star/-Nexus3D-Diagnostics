@@ -1,6 +1,6 @@
 begin;
 
-select plan(34);
+select plan(41);
 
 insert into auth.users(id, email, email_confirmed_at)
 values (
@@ -96,6 +96,80 @@ select is(
       and expires_at <= created_at + interval '10 minutes'),
   1,
   'issued challenge is stored as a hash and expires within ten minutes'
+);
+
+select ok(
+  not has_function_privilege('anon',
+    'public.auto_register_nexus3d_device_atomically(uuid,uuid,text,text,text,text,text,text,text,bigint,bigint,text,bigint,bigint)',
+    'EXECUTE'),
+  'anonymous role cannot execute automatic registration RPC'
+);
+
+select ok(
+  not has_function_privilege('authenticated',
+    'public.auto_register_nexus3d_device_atomically(uuid,uuid,text,text,text,text,text,text,text,bigint,bigint,text,bigint,bigint)',
+    'EXECUTE'),
+  'authenticated role cannot execute automatic registration RPC directly'
+);
+
+select ok(
+  has_function_privilege('service_role',
+    'public.auto_register_nexus3d_device_atomically(uuid,uuid,text,text,text,text,text,text,text,bigint,bigint,text,bigint,bigint)',
+    'EXECUTE'),
+  'service role can execute automatic registration RPC'
+);
+
+-- Exercise both serialized challenge quotas without depending on wall-clock delays.
+insert into public.nexus3d_auto_enrollment_challenges(
+  workspace_id, installation_id, created_by_admin_id, code_hash, expires_at
+)
+select w.id,
+       'ffffffff-ffff-4fff-8fff-ffffffffffff',
+       a.id,
+       lpad(to_hex(2000 + g.n), 64, '0'),
+       now() + interval '10 minutes'
+  from generate_series(1, 3) as g(n)
+  cross join public.workspaces w
+  join public.nexus3d_admin_accounts a
+    on a.auth_user_id = '77777777-7777-4777-8777-777777777777'
+ where w.owner_id = '77777777-7777-4777-8777-777777777777';
+
+insert into public.nexus3d_auto_enrollment_challenges(
+  workspace_id, installation_id, created_by_admin_id, code_hash, expires_at
+)
+select w.id,
+       'abababab-abab-4aba-8aba-abababababab',
+       a.id,
+       lpad(to_hex(1000 + g.n), 64, '0'),
+       now() + interval '10 minutes'
+  from generate_series(1, 16) as g(n)
+  cross join public.workspaces w
+  join public.nexus3d_admin_accounts a
+    on a.auth_user_id = '77777777-7777-4777-8777-777777777777'
+ where w.owner_id = '77777777-7777-4777-8777-777777777777';
+
+select throws_ok(
+  $select public.issue_nexus3d_auto_enrollment_challenge_atomically(
+    (select id from public.workspaces where owner_id = '77777777-7777-4777-8777-777777777777'),
+    'ffffffff-ffff-4fff-8fff-ffffffffffff',
+    (select id from public.nexus3d_admin_accounts where auth_user_id = '77777777-7777-4777-8777-777777777777'),
+    repeat('6', 64)
+  )$,
+  'P0001',
+  null,
+  'installation challenge quota blocks the fourth challenge within thirty minutes'
+);
+
+select throws_ok(
+  $select public.issue_nexus3d_auto_enrollment_challenge_atomically(
+    (select id from public.workspaces where owner_id = '77777777-7777-4777-8777-777777777777'),
+    'cdcdcdcd-cdcd-4cdc-8cdc-cdcdcdcdcdcd',
+    (select id from public.nexus3d_admin_accounts where auth_user_id = '77777777-7777-4777-8777-777777777777'),
+    repeat('5', 64)
+  )$,
+  'P0001',
+  null,
+  'Owner Admin quota blocks the twenty-first challenge within one hour'
 );
 
 select is(
@@ -410,19 +484,54 @@ select is(
     'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
     repeat('f', 64),
     null,
-    'TestMaker',
-    'AutoPhone',
-    '13',
-    'Test CPU',
-    'Test GPU',
-    4096,
-    8192,
-    '2.0.0',
-    200,
-    200
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
   )),
   false,
   'repeat registration with the same identity verifies the existing device'
+);
+
+select is(
+  (select jsonb_build_object(
+      'manufacturer', manufacturer,
+      'model', model,
+      'android_version', android_version,
+      'cpu_info', cpu_info,
+      'gpu_info', gpu_info,
+      'ram_bytes', ram_bytes,
+      'rom_bytes', rom_bytes,
+      'app_version', app_version,
+      'app_build_number', app_build_number,
+      'app_version_code', app_version_code,
+      'device_name', device_name
+    )
+     from public.devices
+    where installation_id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'),
+  jsonb_build_object(
+    'manufacturer', 'TestMaker',
+    'model', 'AutoPhone',
+    'android_version', '13',
+    'cpu_info', 'Test CPU',
+    'gpu_info', 'Test GPU',
+    'ram_bytes', 4096,
+    'rom_bytes', 8192,
+    'app_version', '2.0.0',
+    'app_build_number', 200,
+    'app_version_code', 200,
+    'device_name', 'TestMaker AutoPhone'
+  ),
+  'sparse repeat registration preserves all previously recorded Device Info and version fields'
 );
 
 select is(
