@@ -9,6 +9,7 @@ on:
       - 'app/**'
       - 'supabase/functions/**'
       - 'supabase/migrations/**'
+      - 'supabase/tests/**'
       - 'supabase/config.toml'
       - '.github/workflows/pr-validation.yml'
   pull_request:
