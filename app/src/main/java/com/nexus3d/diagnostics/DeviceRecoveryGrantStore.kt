@@ -9,6 +9,19 @@ import java.util.Locale
  * The signed Editor may read a grant, but it is removed only after the Editor
  * confirms that the restored identity was durably persisted.
  */
+/**
+ * Recovery expiry blocks a new restore attempt, but does not block a signed
+ * Editor from acknowledging a restore it already persisted.
+ */
+internal fun canReadRecoveryGrant(expiresAtEpochMs: Long, nowEpochMs: Long): Boolean =
+    expiresAtEpochMs > nowEpochMs
+
+internal fun canAcknowledgeRecoveryGrant(
+    expectedGrantMatches: Boolean,
+    expiresAtEpochMs: Long,
+    nowEpochMs: Long,
+): Boolean = expectedGrantMatches && expiresAtEpochMs > 0L && nowEpochMs > 0L
+
 object DeviceRecoveryGrantStore {
     private const val PREFS = "nexus3d_device_recovery_grants"
     private const val ACK_HASH_SUFFIX = "_ack_hash"
@@ -96,11 +109,12 @@ object DeviceRecoveryGrantStore {
         }
 
         val value = BridgeIdentityCrypto.decrypt(iv, ciphertext) ?: return false
-        if (!MessageDigest.isEqual(
-                value.lowercase(Locale.ROOT).toByteArray(Charsets.US_ASCII),
-                expectedValue.lowercase(Locale.ROOT).toByteArray(Charsets.US_ASCII)
-            )
-        ) return false
+        val grantMatches = MessageDigest.isEqual(
+            value.lowercase(Locale.ROOT).toByteArray(Charsets.US_ASCII),
+            expectedValue.lowercase(Locale.ROOT).toByteArray(Charsets.US_ASCII)
+        )
+        val expiresAt = prefs.getLong(expiryKey, 0L)
+        if (!canAcknowledgeRecoveryGrant(grantMatches, expiresAt, System.currentTimeMillis())) return false
 
         return prefs.edit()
             .remove(ivKey)
@@ -138,7 +152,7 @@ object DeviceRecoveryGrantStore {
         // Expired grants cannot be read or consumed for recovery. Do not delete
         // them here: the trusted Editor may still need to acknowledge a restore
         // that it persisted before expiry but whose IPC ACK was delayed.
-        if (expiresAt <= System.currentTimeMillis()) return null
+        if (!canReadRecoveryGrant(expiresAt, System.currentTimeMillis())) return null
 
         val value = BridgeIdentityCrypto.decrypt(iv, ciphertext)
         if (value == null || !value.matches(Regex("(?i)^[0-9a-f]{64}$"))) {
