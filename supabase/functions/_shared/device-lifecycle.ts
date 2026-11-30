@@ -32,8 +32,9 @@ export function validateInstallationReactivation(
   deviceStatus: string,
   credential: ExistingCredential | null,
   presentedTokenHash: string,
-): "allowed" | "installation_revoked" | "identity_conflict" {
+): "allowed" | "installation_revoked" | "archived_requires_owner_admin_restore" | "identity_conflict" {
   if (deviceStatus === "revoked") return "installation_revoked";
+  if (deviceStatus === "archived") return "archived_requires_owner_admin_restore";
   if (!credential || credential.revokedAt || credential.tokenHash !== presentedTokenHash) {
     return "identity_conflict";
   }
