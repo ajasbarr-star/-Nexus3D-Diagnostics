@@ -1,6 +1,6 @@
 begin;
 
-select plan(47);
+select plan(48);
 
 insert into auth.users(id, email, email_confirmed_at)
 values (
@@ -385,6 +385,12 @@ select is(
   public.consume_nexus3d_device_api_rate_limit('12121212-1212-4121-8121-121212121212', 'ingest-events', 1, 60),
   true,
   'rate limits are isolated by endpoint'
+);
+
+select is(
+  public.consume_nexus3d_device_api_rate_limit('12121212-1212-4121-8121-121212121212', 'report-installation', 30, 60),
+  true,
+  'authenticated installation reports have an independent rate-limit bucket'
 );
 
 -- Automatic registration uses the same Editor payload identity and is atomic.
