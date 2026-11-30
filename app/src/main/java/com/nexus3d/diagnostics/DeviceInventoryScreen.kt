@@ -154,7 +154,7 @@ fun DeviceInventoryScreen(
                         Text("ACTIVE • REGISTERED", style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary)
                         IconButton(
-                            onClick = { pendingDeviceAction = device to "archive" },
+                            onClick = { deviceActionMessage = null; pendingDeviceAction = device to "archive" },
                             enabled = !deviceActionBusy
                         ) {
                             Text("🗑", color = MaterialTheme.colorScheme.error)
@@ -304,7 +304,7 @@ fun DeviceInventoryScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             IconButton(
-                                onClick = { pendingDeviceAction = device to "restore" },
+                                onClick = { deviceActionMessage = null; pendingDeviceAction = device to "restore" },
                                 enabled = !deviceActionBusy
                             ) {
                                 Text("↩", color = MaterialTheme.colorScheme.primary)
@@ -347,6 +347,7 @@ fun DeviceInventoryScreen(
                                     refresh()
                                 } catch (exception: Exception) {
                                     deviceActionMessage = exception.message ?: "Unable to update device status."
+                                    pendingDeviceAction = null
                                 } finally {
                                     deviceActionBusy = false
                                 }
