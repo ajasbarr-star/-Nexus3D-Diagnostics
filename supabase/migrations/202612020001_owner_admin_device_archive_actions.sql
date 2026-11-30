@@ -51,7 +51,7 @@ begin
 
   select * into v_device
     from public.devices
-   where installation_id = p_installation_id
+   where public.devices.installation_id = p_installation_id
    for update;
 
   if not found then
