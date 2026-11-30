@@ -1,6 +1,6 @@
 begin;
 
-select plan(30);
+select plan(32);
 
 insert into auth.users(id, email, email_confirmed_at)
 values (
@@ -65,6 +65,25 @@ select w.id,
  where w.owner_id = '77777777-7777-4777-8777-777777777777';
 
 set local role service_role;
+
+select ok(
+  public.issue_nexus3d_auto_enrollment_challenge_atomically(
+    (select id from public.workspaces where owner_id = '77777777-7777-4777-8777-777777777777'),
+    'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+    (select id from public.nexus3d_admin_accounts where auth_user_id = '77777777-7777-4777-8777-777777777777'),
+    repeat('7', 64)
+  ) > now(),
+  'active Owner Admin can issue a time-limited enrollment challenge'
+);
+
+select is(
+  (select count(*)::integer from public.nexus3d_auto_enrollment_challenges
+    where installation_id = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
+      and code_hash = repeat('7', 64)
+      and expires_at <= created_at + interval '10 minutes'),
+  1,
+  'issued challenge is stored as a hash and expires within ten minutes'
+);
 
 select is(
   (select device_status from public.register_nexus3d_device_atomically(
