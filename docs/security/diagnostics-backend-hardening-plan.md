@@ -14,15 +14,15 @@ This branch is based on the protected Diagnostics branch and contains no live Su
 
 ### P0 — one-time enrollment registration atomicity
 - Current `register-device` consumes the enrollment code before inserting the device, token, and audit record.
-- Plan: replace the multi-request sequence with one service-role-only SQL RPC transaction that validates/consumes the code and creates the device, token hash, and audit event together. Return the plaintext token only from the Edge Function response; never persist it.
+- Implemented in this branch: one service-role-only SQL RPC transaction validates/consumes the enrollment code and creates the device, token hash, and audit event together. The plaintext token is returned only by the Edge Function response and is never persisted.
 
 ### P1 — Device Info/version history atomicity
 - Current `device-presence` updates the device row before inserting an APK version-history event. A history insert failure leaves the version updated, so a retry may not recreate the missing event.
-- Plan: one service-role-only SQL RPC transaction updates presence/metadata and inserts the version-history event when the version tuple changes. Keep heartbeat idempotent and avoid history rows for unchanged versions.
+- Implemented in this branch: one service-role-only SQL RPC transaction updates presence/metadata and inserts the version-history event when the version tuple changes. Heartbeats remain idempotent and unchanged versions do not create history rows.
 
 ### P1 — report ingestion/activity atomicity
 - Current `ingest-events` upserts reports, then separately updates `last_seen_at` and ignores the update error.
-- Plan: one transaction upserts the deduplicated event batch and updates `last_seen_at`. Preserve the existing (device_id,event_id) idempotency key and acknowledge only after transaction success. Never delete older reports or acknowledge uncommitted events.
+- Implemented in this branch: one service-role-only SQL RPC transaction upserts the deduplicated event batch and updates `last_seen_at`. It preserves the existing (device_id,event_id) idempotency key and acknowledges only after transaction success. Older reports are not deleted.
 
 ### P1 — Owner Admin brute-force controls
 - Add server-side throttling/progressive cooldown and audit events for failed setup-code/Owner Admin enrollment attempts. Avoid locking out the legitimate owner permanently; define recovery and safe reset procedure first.
