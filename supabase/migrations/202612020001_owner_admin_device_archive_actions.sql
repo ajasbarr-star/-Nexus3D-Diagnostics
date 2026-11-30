@@ -98,3 +98,77 @@ grant execute on function public.set_nexus3d_device_archive_status(uuid, uuid, t
 
 comment on function public.set_nexus3d_device_archive_status(uuid, uuid, text) is
 'Owner Admin-controlled soft archive/restore. Retains device credentials and all historical reports; archive invalidates outstanding recovery grants.';
+
+
+-- Recovery grants may be issued only for active devices. Archiving and grant
+-- issuance both lock the device row, so their operations cannot race past this check.
+create or replace function public.issue_nexus3d_device_recovery(
+  p_installation_id uuid,
+  p_issued_by uuid,
+  p_grant_hash text
+)
+returns table(challenge_id uuid, device_record_id uuid, expires_at timestamptz)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_device public.devices%rowtype;
+  v_token public.device_tokens%rowtype;
+  v_challenge_id uuid;
+  v_expires_at timestamptz;
+begin
+  if p_installation_id is null or p_issued_by is null
+     or p_grant_hash is null or p_grant_hash !~ '^[a-f0-9]{64}$' then
+    raise exception 'invalid_recovery_request' using errcode = '22023';
+  end if;
+
+  select * into v_device
+    from public.devices
+   where installation_id = p_installation_id
+   for update;
+  if not found then
+    raise exception 'device_not_found' using errcode = 'P0001';
+  end if;
+  if v_device.status = 'archived' then
+    raise exception 'device_archived_requires_owner_admin_restore' using errcode = 'P0001';
+  end if;
+  if v_device.status = 'revoked' then
+    raise exception 'installation_revoked' using errcode = 'P0001';
+  end if;
+
+  select * into v_token
+    from public.device_tokens t
+   where t.device_id = v_device.id
+   for update;
+  if not found then
+    raise exception 'device_credential_missing' using errcode = 'P0001';
+  end if;
+  if v_token.revoked_at is not null then
+    raise exception 'device_credential_revoked' using errcode = 'P0001';
+  end if;
+
+  update public.device_recovery_challenges
+     set consumed_at = now()
+   where device_id = v_device.id
+     and consumed_at is null;
+
+  v_expires_at := now() + interval '5 minutes';
+  insert into public.device_recovery_challenges(device_id, issued_by, grant_hash, expires_at)
+  values (v_device.id, p_issued_by, p_grant_hash, v_expires_at)
+  returning id into v_challenge_id;
+
+  insert into public.device_identity_audit(
+    device_id, installation_id, actor_user_id, action, challenge_id
+  ) values (
+    v_device.id, v_device.installation_id, p_issued_by, 'recovery_grant_issued', v_challenge_id
+  );
+
+  return query select v_challenge_id, v_device.id, v_expires_at;
+end;
+$$;
+
+revoke all on function public.issue_nexus3d_device_recovery(uuid, uuid, text)
+  from public, anon, authenticated;
+grant execute on function public.issue_nexus3d_device_recovery(uuid, uuid, text)
+  to service_role;
