@@ -10,12 +10,15 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,6 +57,10 @@ fun DeviceInventoryScreen(
         database?.deviceRegistrationDao()?.observeAll() ?: flowOf<List<DeviceRegistration>>(emptyList())
     }.collectAsState(initial = emptyList())
     var listExpanded by remember { mutableStateOf(true) }
+    var archivedExpanded by remember { mutableStateOf(false) }
+    var pendingDeviceAction by remember { mutableStateOf<Pair<RegisteredDevice, String>?>(null) }
+    var deviceActionBusy by remember { mutableStateOf(false) }
+    var deviceActionMessage by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -94,7 +101,7 @@ fun DeviceInventoryScreen(
         Text("Registered Nexus3D Editor installations. Each device contains its own information and report records.", style = MaterialTheme.typography.bodySmall)
         InventoryCollapsePanel(
             title = "Device Inventory List",
-            subtitle = "${devices.size} registered device(s)",
+            subtitle = "${devices.count { it.status.equals("active", true) }} active device(s)",
             expanded = listExpanded,
             onToggle = { listExpanded = !listExpanded }
         ) {
@@ -111,7 +118,7 @@ fun DeviceInventoryScreen(
                 Text("No registered Editor installations found yet.")
                 Text("Open Nexus3D Editor, allow cloud diagnostics registration, then refresh this inventory.", style = MaterialTheme.typography.bodySmall)
             }
-            devices.forEachIndexed { index, device ->
+            devices.filter { it.status.equals("active", ignoreCase = true) }.forEachIndexed { index, device ->
                 val deviceExpandedKey = "device_${device.id}"
                 val deviceEvents = events.filter { it.deviceId == device.id }
                 var registeredExpanded by remember(deviceExpandedKey) { mutableStateOf(false) }
@@ -139,6 +146,20 @@ fun DeviceInventoryScreen(
                     expanded = registeredExpanded,
                     onToggle = { registeredExpanded = !registeredExpanded }
                 ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("ACTIVE • REGISTERED", style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary)
+                        IconButton(
+                            onClick = { pendingDeviceAction = device to "archive" },
+                            enabled = !deviceActionBusy
+                        ) {
+                            Text("🗑", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
                     InventoryCollapsePanel(
                         title = device.name.ifBlank { "Unnamed Device" },
                         subtitle = "Device ID: ${device.id}",
@@ -260,6 +281,95 @@ fun DeviceInventoryScreen(
                 }
             }
         }
+        val archivedDevices = devices.filter { it.status.equals("archived", ignoreCase = true) }
+        if (archivedDevices.isNotEmpty()) {
+            InventoryCollapsePanel(
+                title = "Archived Devices",
+                subtitle = "${archivedDevices.size} archived device(s) • reports and identity history retained",
+                expanded = archivedExpanded,
+                onToggle = { archivedExpanded = !archivedExpanded }
+            ) {
+                archivedDevices.forEach { device ->
+                    Card(Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(device.name.ifBlank { "Unnamed Device" }, style = MaterialTheme.typography.titleSmall)
+                                Text("Device ID: ${device.id}", style = MaterialTheme.typography.bodySmall)
+                                Text("Last seen: ${formatLastActive(device.lastSeenAt)}", style = MaterialTheme.typography.bodySmall)
+                                Text("Archived • incoming cloud reports paused", style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            IconButton(
+                                onClick = { pendingDeviceAction = device to "restore" },
+                                enabled = !deviceActionBusy
+                            ) {
+                                Text("↩", color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        pendingDeviceAction?.let { (device, action) ->
+            val archiving = action == "archive"
+            AlertDialog(
+                onDismissRequest = { if (!deviceActionBusy) pendingDeviceAction = null },
+                title = { Text(if (archiving) "Archive this device?" else "Restore this device?") },
+                text = {
+                    Text(
+                        if (archiving) {
+                            "Remove ${device.name.ifBlank { device.id }} from the Active Device List? Device ID, Unique Code, RDS reports and audit history will be retained. New cloud reports will be rejected until an Owner Admin restores it."
+                        } else {
+                            "Restore ${device.name.ifBlank { device.id }} to the Active Device List? Its existing Device ID, credentials and report history will be retained."
+                        }
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = !deviceActionBusy,
+                        onClick = {
+                            scope.launch {
+                                deviceActionBusy = true
+                                deviceActionMessage = null
+                                try {
+                                    repository.setDeviceArchived(device.id, archiving)
+                                    deviceActionMessage = if (archiving) {
+                                        "Device archived. Its reports and identity history were retained."
+                                    } else {
+                                        "Device restored to the Active Device List."
+                                    }
+                                    pendingDeviceAction = null
+                                    refresh()
+                                } catch (exception: Exception) {
+                                    deviceActionMessage = exception.message ?: "Unable to update device status."
+                                } finally {
+                                    deviceActionBusy = false
+                                }
+                            }
+                        }
+                    ) {
+                        Text(if (deviceActionBusy) "Please wait…" else if (archiving) "Archive" else "Restore")
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        enabled = !deviceActionBusy,
+                        onClick = { pendingDeviceAction = null }
+                    ) { Text("Cancel") }
+                }
+            )
+        }
+        deviceActionMessage?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall,
+                color = if (it.startsWith("Device archived") || it.startsWith("Device restored"))
+                    MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+        }
+
         val cloudDeviceIds = devices.map { it.id.lowercase(Locale.ROOT) }.toSet()
         val localOnlyRegistrations = localRegistrations.filter { it.deviceId.lowercase(Locale.ROOT) !in cloudDeviceIds }
         if (localOnlyRegistrations.isNotEmpty()) {
