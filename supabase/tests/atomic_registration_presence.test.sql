@@ -1,6 +1,6 @@
 begin;
 
-select plan(40);
+select plan(46);
 
 insert into auth.users(id, email, email_confirmed_at)
 values (
@@ -320,6 +320,42 @@ select is(
   'failed report insert rolls back the device last_seen_at update'
 );
 
+
+select ok(
+  not has_function_privilege('anon',
+    'public.consume_nexus3d_device_api_rate_limit(uuid,text,integer,integer)', 'EXECUTE'),
+  'anonymous role cannot execute device API rate-limit RPC'
+);
+
+select ok(
+  has_function_privilege('service_role',
+    'public.consume_nexus3d_device_api_rate_limit(uuid,text,integer,integer)', 'EXECUTE'),
+  'service role can execute device API rate-limit RPC'
+);
+
+select is(
+  public.consume_nexus3d_device_api_rate_limit('12121212-1212-4121-8121-121212121212', 'presence', 2, 60),
+  true,
+  'first request in a device endpoint window is allowed'
+);
+
+select is(
+  public.consume_nexus3d_device_api_rate_limit('12121212-1212-4121-8121-121212121212', 'presence', 2, 60),
+  true,
+  'second request within the device endpoint window is allowed'
+);
+
+select is(
+  public.consume_nexus3d_device_api_rate_limit('12121212-1212-4121-8121-121212121212', 'presence', 2, 60),
+  false,
+  'requests beyond the per-device endpoint quota are rejected'
+);
+
+select is(
+  public.consume_nexus3d_device_api_rate_limit('12121212-1212-4121-8121-121212121212', 'ingest-events', 1, 60),
+  true,
+  'rate limits are isolated by endpoint'
+);
 
 -- Automatic registration uses the same Editor payload identity and is atomic.
 select is(
