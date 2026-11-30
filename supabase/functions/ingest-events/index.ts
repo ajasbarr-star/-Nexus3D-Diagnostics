@@ -68,19 +68,23 @@ Deno.serve(async (req: Request) => {
     });
   }
 
-  const { data: inserted, error: insertError } = await admin.from("diagnostic_reports")
-    .upsert(rows, { onConflict: "device_id,event_id", ignoreDuplicates: true })
-    .select("event_id");
-  if (insertError) return jsonResponse({ error: "report_storage_failed" }, 500);
-
-  await admin.from("devices").update({ last_seen_at: new Date().toISOString() })
-    .eq("id", credential.device_id);
+  const { data: newlyStored, error: ingestError } = await admin.rpc(
+    "ingest_nexus3d_diagnostic_events",
+    {
+      p_device_id: credential.device_id,
+      p_events: rows,
+    },
+  );
+  if (ingestError || typeof newlyStored !== "number") {
+    console.error("atomic_diagnostic_ingest_failed", ingestError);
+    return jsonResponse({ error: "report_storage_failed" }, 500);
+  }
 
   return jsonResponse({
     ok: true,
     deviceId,
     received: rows.length,
-    newlyStored: inserted?.length ?? 0,
+    newlyStored,
     acknowledgedEventIds: rows.map((row) => row.event_id),
     duplicateSafe: true,
   });
