@@ -78,3 +78,4 @@ jobs:
 
       - name: Run pgTAP database regression tests
         run: supabase test db
+# Trigger branch validation after the latest pgTAP delimiter correction.
