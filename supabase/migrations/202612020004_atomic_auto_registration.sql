@@ -105,7 +105,7 @@ begin
   -- New installations require an Owner Admin-issued, short-lived challenge
   -- bound to this exact workspace and Installation ID. Consumption is part of
   -- this transaction, so later device/token/audit failures roll it back.
-  update public.nexus3d_auto_enrollment_challenges
+  update public.nexus3d_auto_enrollment_challenges as challenge
      set consumed_at = now()
    where workspace_id = p_workspace_id
      and installation_id = p_installation_id
@@ -114,7 +114,7 @@ begin
      and expires_at > now()
      and exists (
        select 1 from public.nexus3d_admin_accounts a
-        where a.id = public.nexus3d_auto_enrollment_challenges.created_by_admin_id
+        where a.id = challenge.created_by_admin_id
           and a.role = 'owner_admin'
           and a.status = 'active'
      );
