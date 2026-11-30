@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/device-inventory-archive-actions-20261130
+      - hardening/registration-ingest-atomicity-20261202
     paths:
       - 'app/**'
       - 'supabase/functions/**'
@@ -58,8 +59,8 @@ jobs:
         with:
           deno-version: v2.x
 
-      - name: Check Owner Admin, recovery and archive Edge Functions
-        run: deno check supabase/functions/owner-admin/index.ts supabase/functions/create-enrollment-code/index.ts supabase/functions/register-device/index.ts supabase/functions/auto-register-device/index.ts supabase/functions/issue-device-recovery/index.ts supabase/functions/complete-device-recovery/index.ts supabase/functions/manage-device-archive/index.ts
+      - name: Type-check all Diagnostics Edge Functions
+        run: deno check supabase/functions/owner-admin/index.ts supabase/functions/create-enrollment-code/index.ts supabase/functions/register-device/index.ts supabase/functions/auto-register-device/index.ts supabase/functions/issue-device-recovery/index.ts supabase/functions/complete-device-recovery/index.ts supabase/functions/manage-device-archive/index.ts supabase/functions/device-presence/index.ts supabase/functions/ingest-events/index.ts
 
-      - name: Run device lifecycle regression tests
-        run: deno test --no-check supabase/functions/tests/device-lifecycle.test.ts
+      - name: Run all Edge Function regression tests
+        run: deno test --no-check supabase/functions/tests/
