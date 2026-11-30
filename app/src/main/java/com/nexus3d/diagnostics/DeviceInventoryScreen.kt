@@ -58,6 +58,7 @@ fun DeviceInventoryScreen(
     }.collectAsState(initial = emptyList())
     var listExpanded by remember { mutableStateOf(true) }
     var archivedExpanded by remember { mutableStateOf(false) }
+    var revokedExpanded by remember { mutableStateOf(false) }
     var pendingDeviceAction by remember { mutableStateOf<Pair<RegisteredDevice, String>?>(null) }
     var deviceActionBusy by remember { mutableStateOf(false) }
     var deviceActionMessage by remember { mutableStateOf<String?>(null) }
@@ -309,6 +310,34 @@ fun DeviceInventoryScreen(
                             ) {
                                 Text("↩", color = MaterialTheme.colorScheme.primary)
                             }
+                        }
+                    }
+                }
+            }
+        }
+
+        val revokedDevices = devices.filter { it.status.equals("revoked", ignoreCase = true) }
+        if (revokedDevices.isNotEmpty()) {
+            InventoryCollapsePanel(
+                title = "Revoked Devices",
+                subtitle = "${revokedDevices.size} revoked device(s) • retained for audit and history",
+                expanded = revokedExpanded,
+                onToggle = { revokedExpanded = !revokedExpanded }
+            ) {
+                revokedDevices.forEach { device ->
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(device.name.ifBlank { "Unnamed Device" }, style = MaterialTheme.typography.titleSmall)
+                            Text("Device ID: ${device.id}", style = MaterialTheme.typography.bodySmall)
+                            Text("Last seen: ${formatLastActive(device.lastSeenAt)}", style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                "REVOKED • restoration is disabled",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
                         }
                     }
                 }
