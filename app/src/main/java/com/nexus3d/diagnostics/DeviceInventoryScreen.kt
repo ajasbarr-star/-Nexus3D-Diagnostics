@@ -17,6 +17,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -62,6 +63,10 @@ fun DeviceInventoryScreen(
     var pendingDeviceAction by remember { mutableStateOf<Pair<RegisteredDevice, String>?>(null) }
     var deviceActionBusy by remember { mutableStateOf(false) }
     var deviceActionMessage by remember { mutableStateOf<String?>(null) }
+    var challengeInstallationId by remember { mutableStateOf("") }
+    var issuedChallenge by remember { mutableStateOf<String?>(null) }
+    var challengeBusy by remember { mutableStateOf(false) }
+    var challengeMessage by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -100,6 +105,67 @@ fun DeviceInventoryScreen(
         }
         Text("Device Inventory", style = MaterialTheme.typography.titleMedium)
         Text("Registered Nexus3D Editor installations. Each device contains its own information and report records.", style = MaterialTheme.typography.bodySmall)
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Authorize a New Editor Installation", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "Enter the Installation ID shown by the new Nexus3D Editor installation. The Owner Admin challenge will be bound to that exact ID and expires after 10 minutes.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                OutlinedTextField(
+                    value = challengeInstallationId,
+                    onValueChange = {
+                        challengeInstallationId = it.trim()
+                        issuedChallenge = null
+                        challengeMessage = null
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("New Editor Installation ID") },
+                    placeholder = { Text("xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx") }
+                )
+                Button(
+                    onClick = {
+                        scope.launch {
+                            challengeBusy = true
+                            issuedChallenge = null
+                            challengeMessage = null
+                            try {
+                                val challenge = repository.issueAutoEnrollmentChallenge(challengeInstallationId)
+                                issuedChallenge = challenge.challenge
+                                challengeMessage = "Challenge issued. It expires in ${challenge.expiresInSeconds / 60} minutes and can be used once by this Installation ID."
+                            } catch (exception: Exception) {
+                                challengeMessage = exception.message ?: "Unable to issue enrollment challenge."
+                            } finally {
+                                challengeBusy = false
+                            }
+                        }
+                    },
+                    enabled = !challengeBusy && challengeInstallationId.isNotBlank()
+                ) {
+                    Text(if (challengeBusy) "Issuing…" else "Issue Enrollment Challenge")
+                }
+                issuedChallenge?.let { challenge ->
+                    Text("One-time Enrollment Challenge", style = MaterialTheme.typography.labelMedium)
+                    Text(challenge, style = MaterialTheme.typography.titleMedium)
+                    OutlinedButton(onClick = {
+                        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                            as android.content.ClipboardManager
+                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Nexus3D Enrollment Challenge", challenge))
+                        challengeMessage = "Challenge copied. Paste it into the new Nexus3D Editor installation."
+                    }) {
+                        Text("Copy Challenge")
+                    }
+                }
+                challengeMessage?.let {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (issuedChallenge != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+        }
         InventoryCollapsePanel(
             title = "Device Inventory List",
             subtitle = "${devices.count { it.status.equals("active", true) }} active device(s)",
