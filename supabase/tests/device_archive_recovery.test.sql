@@ -1,6 +1,6 @@
 begin;
 
-select plan(21);
+select plan(23);
 
 select ok(
   not has_function_privilege('anon', 'public.set_nexus3d_device_archive_status(uuid,uuid,text)', 'EXECUTE'),
