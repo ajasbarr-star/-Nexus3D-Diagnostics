@@ -7,7 +7,7 @@ create table if not exists public.nexus3d_auto_enrollment_challenges (
   workspace_id uuid not null references public.workspaces(id) on delete cascade,
   installation_id uuid not null,
   created_by_admin_id uuid not null references public.nexus3d_admin_accounts(id) on delete restrict,
-  code_hash text not null unique check (code_hash ~ '^[a-f0-9]{64}$'),
+  code_hash text not null unique check (length(code_hash) = 64 and code_hash ~ '^[a-f0-9]{64}'),
   created_at timestamptz not null default now(),
   expires_at timestamptz not null,
   consumed_at timestamptz,
@@ -41,7 +41,8 @@ begin
      or p_installation_id = '00000000-0000-0000-0000-000000000000'
      or p_created_by_admin_id is null
      or p_code_hash is null
-     or p_code_hash !~ '^[a-f0-9]{64}$' then
+     or length(p_code_hash) <> 64
+     or p_code_hash !~ '^[a-f0-9]{64}' then
     raise exception 'invalid_enrollment_challenge_request' using errcode = '22023';
   end if;
 
