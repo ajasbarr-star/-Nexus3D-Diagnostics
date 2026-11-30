@@ -1,6 +1,6 @@
 begin;
 
-select plan(29);
+select plan(31);
 
 select ok(
   not has_function_privilege('anon', 'public.set_nexus3d_device_archive_status(uuid,uuid,text)', 'EXECUTE'),
@@ -23,7 +23,7 @@ select ok(
   'anon cannot execute recovery completion RPC'
 );
 
--- A local-only Owner Admin and three isolated test devices.
+-- A local-only Owner Admin and four isolated test devices.
 insert into auth.users (id, email, email_confirmed_at)
 values (
   'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
@@ -56,7 +56,7 @@ values (
   now()
 );
 
-insert into public.devices(id, installation_id, workspace_id, device_name, status, last_seen_at, presence_state)
+insert into public.devices(id, installation_id, workspace_id, device_name, status, last_seen_at, last_active_at, presence_state)
 values
 (
   '11111111-1111-4111-8111-111111111112',
@@ -64,7 +64,8 @@ values
   (select id from public.workspaces where owner_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
   'pgTAP manual archive',
   'active',
-  now(),
+  now() - interval '60 days',
+  null,
   'online'
 ),
 (
@@ -74,6 +75,7 @@ values
   'pgTAP stale archive',
   'active',
   now() - interval '60 days',
+  null,
   'online'
 ),
 (
@@ -83,14 +85,26 @@ values
   'pgTAP revoked device',
   'revoked',
   now(),
+  null,
   'offline'
+),
+(
+  '66666666-6666-4666-8666-666666666662',
+  '66666666-6666-4666-8666-666666666661',
+  (select id from public.workspaces where owner_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
+  'pgTAP recently active stale last_seen',
+  'active',
+  now() - interval '60 days',
+  now() - interval '1 day',
+  'online'
 );
 
 insert into public.device_tokens(device_id, token_hash)
 values
 ('11111111-1111-4111-8111-111111111112', repeat('1', 64)),
 ('22222222-2222-4222-8222-222222222222', repeat('2', 64)),
-('33333333-3333-4333-8333-333333333332', repeat('3', 64));
+('33333333-3333-4333-8333-333333333332', repeat('3', 64)),
+('66666666-6666-4666-8666-666666666662', repeat('6', 64));
 
 insert into public.device_recovery_challenges(device_id, issued_by, grant_hash, expires_at)
 values
@@ -215,6 +229,12 @@ select is(
   'active',
   'manual restore returns device to active'
 );
+select ok(
+  (select last_seen_at > now() - interval '1 minute'
+     from public.devices
+    where installation_id = '11111111-1111-4111-8111-111111111111'),
+  'manual restore resets last_seen_at and starts a fresh inactivity window'
+);
 
 -- A successful recovery can be retried after the client loses the response.
 -- The same grant + same rotated token hash must return success without a
@@ -307,6 +327,11 @@ select is(
   (select presence_state from public.devices where installation_id = '22222222-2222-4222-8222-222222222221'),
   'offline',
   'stale archive marks presence offline'
+);
+select is(
+  (select status from public.devices where installation_id = '66666666-6666-4666-8666-666666666661'),
+  'active',
+  'recent last_active_at prevents stale archive despite old last_seen_at'
 );
 
 reset role;
