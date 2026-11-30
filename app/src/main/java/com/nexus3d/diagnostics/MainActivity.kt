@@ -43,6 +43,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.collectAsState
@@ -339,7 +340,7 @@ internal fun DiagnosticsHome(database: DiagnosticsDatabase, cloudAccountReposito
     DrawerSection("Warning Reports",globalEvents.count{it.severity.equals("WARN",true)||it.severity.equals("WARNING",true)}.toString()+" record(s)",leftExpanded=="Warning Reports",{leftExpanded=if(leftExpanded=="Warning Reports")"" else "Warning Reports"}) { DrawerEventList(globalEvents.filter{it.severity.equals("WARN",true)||it.severity.equals("WARNING",true)}){e->selectedEvent=e;screen=DiagnosticsScreen.EVENT_DETAILS;leftOpen=false} }
     DrawerSection("RDS LogCat Reports",globalEvents.count{it.source=="RDS_LOGCAT"}.toString()+" record(s)",leftExpanded=="RDS LogCat Reports",{leftExpanded=if(leftExpanded=="RDS LogCat Reports")"" else "RDS LogCat Reports"}) { DrawerEventList(globalEvents.filter{it.source=="RDS_LOGCAT"}){e->selectedEvent=e;screen=DiagnosticsScreen.EVENT_DETAILS;leftOpen=false} }
     DrawerSection("RIT Trace Reports",globalEvents.count{it.source=="RIT_TRACE"}.toString()+" record(s)",leftExpanded=="RIT Trace Reports",{leftExpanded=if(leftExpanded=="RIT Trace Reports")"" else "RIT Trace Reports"}) { DrawerEventList(globalEvents.filter{it.source=="RIT_TRACE"}){e->selectedEvent=e;screen=DiagnosticsScreen.EVENT_DETAILS;leftOpen=false} }
-    DrawerSection("Session Reports",globalEvents.count{it.sessionId.isNotBlank()}.toString()+" record(s)",leftExpanded=="Session Reports",{leftExpanded=if(leftExpanded=="Session Reports")"" else "Session Reports"}) { DrawerEventList(globalEvents.filter{it.sessionId.isNotBlank()}){e->selectedEvent=e;screen=DiagnosticsScreen.EVENT_DETAILS;leftOpen=false} }
+    DrawerSection("Session Reports",globalEvents.count{it.sessionId != null}.toString()+" record(s)",leftExpanded=="Session Reports",{leftExpanded=if(leftExpanded=="Session Reports")"" else "Session Reports"}) { DrawerEventList(globalEvents.filter{it.sessionId != null}){e->selectedEvent=e;screen=DiagnosticsScreen.EVENT_DETAILS;leftOpen=false} }
 }
                         DrawerSection("Nexus3D User Reports","Separated by registered user • "+cloudReports.map{it.ownerId}.filter{it.isNotBlank()}.distinct().size+" user(s)",leftExpanded=="Nexus3D User Reports",{leftExpanded=if(leftExpanded=="Nexus3D User Reports")"" else "Nexus3D User Reports"}) {
                             Text("ADMIN-ONLY • EACH USER WORKSPACE IS KEPT SEPARATE",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.primary)
