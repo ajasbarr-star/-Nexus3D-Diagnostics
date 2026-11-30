@@ -19,7 +19,7 @@ Deno.serve(async (req: Request) => {
 
   const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
   const tokenHash = await sha256Hex(deviceCode);
-  const { data: device } = await admin.from("devices").select("id, workspace_id, status").eq("installation_id", installationId).maybeSingle();
+  const { data: device } = await admin.from("devices").select("id, workspace_id, status, app_version, app_build_number, app_version_code").eq("installation_id", installationId).maybeSingle();
   if (!device || device.status !== "active") return jsonResponse({ error: "device_not_active" }, 401);
   const { data: credential } = await admin.from("device_tokens").select("token_hash, revoked_at").eq("device_id", device.id).maybeSingle();
   if (!credential || credential.revoked_at || credential.token_hash !== tokenHash) return jsonResponse({ error: "invalid_device_credential" }, 401);
@@ -33,13 +33,16 @@ Deno.serve(async (req: Request) => {
   }
   if (!withinLimit) return jsonResponse({ error: "rate_limited", retryAfterSeconds: 60 }, 429);
 
-  const version = clean(body.appVersion, 40);
-  const buildNumber = Number.isSafeInteger(body.buildNumber) && Number(body.buildNumber) >= 0
+  const reportedVersion = clean(body.appVersion, 40);
+  const version = reportedVersion || device.app_version || "unknown";
+  const reportedBuildNumber = Number.isSafeInteger(body.buildNumber) && Number(body.buildNumber) >= 0
     ? Number(body.buildNumber)
     : null;
-  const versionCode = Number.isSafeInteger(body.versionCode) && Number(body.versionCode) >= 0
+  const buildNumber = reportedBuildNumber ?? device.app_build_number;
+  const reportedVersionCode = Number.isSafeInteger(body.versionCode) && Number(body.versionCode) >= 0
     ? Number(body.versionCode)
     : null;
+  const versionCode = reportedVersionCode ?? device.app_version_code;
   const releaseId = isUuid(body.releaseId) ? body.releaseId : null;
   const info = body.deviceInfo && typeof body.deviceInfo === "object" && !Array.isArray(body.deviceInfo)
     ? body.deviceInfo as Record<string, unknown>
@@ -52,9 +55,9 @@ Deno.serve(async (req: Request) => {
   // Sparse reports must never erase hardware/version data already collected
   // from this installation. Only update fields actually supplied and valid.
   const devicePatch: Record<string, unknown> = { last_seen_at: now };
-  if (version) devicePatch.app_version = version;
-  if (buildNumber !== null) devicePatch.app_build_number = buildNumber;
-  if (versionCode !== null) devicePatch.app_version_code = versionCode;
+  if (reportedVersion) devicePatch.app_version = reportedVersion;
+  if (reportedBuildNumber !== null) devicePatch.app_build_number = reportedBuildNumber;
+  if (reportedVersionCode !== null) devicePatch.app_version_code = reportedVersionCode;
   if (manufacturer) devicePatch.manufacturer = manufacturer;
   if (model) devicePatch.model = model;
   if (androidVersion) devicePatch.android_version = androidVersion;
