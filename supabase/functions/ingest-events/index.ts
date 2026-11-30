@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { corsHeaders, isUuid, jsonResponse, sha256Hex } from "../_shared/http.ts";
+import { parseDiagnosticEventTimestamp } from "../_shared/event-validation.ts";
 
 const allowedSources = new Set(["RDS_LOGCAT", "RIT_TRACE", "RUNTIME", "WEBGL_SHADER", "SHADOW_MAPS", "MATERIALS_TEXTURES", "DFI_CORE", "MESH_DFI", "ROOT_CAUSE", "SOURCE_AUDIT", "REPORTS"]);
 const allowedSeverities = new Set(["VERBOSE", "DEBUG", "INFO", "WARN", "ERROR", "FATAL"]);
@@ -49,8 +50,8 @@ Deno.serve(async (req: Request) => {
     if (typeof event.severity !== "string" || !allowedSeverities.has(event.severity.toUpperCase())) return jsonResponse({ error: "invalid_severity" }, 400);
     if (typeof event.title !== "string" || event.title.trim().length < 1 || event.title.length > 240) return jsonResponse({ error: "invalid_title" }, 400);
     if (typeof event.details !== "string" || event.details.length > 24_000) return jsonResponse({ error: "invalid_details" }, 400);
-    const occurredAt = typeof event.timestamp === "string" ? new Date(event.timestamp) : new Date(Number(event.timestamp));
-    if (!Number.isFinite(occurredAt.getTime())) return jsonResponse({ error: "invalid_timestamp" }, 400);
+    const occurredAt = parseDiagnosticEventTimestamp(event.timestamp);
+    if (!occurredAt) return jsonResponse({ error: "invalid_timestamp" }, 400);
 
     rows.push({
       device_id: credential.device_id,
