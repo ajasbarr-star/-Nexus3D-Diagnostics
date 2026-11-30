@@ -1,6 +1,6 @@
 begin;
 
-select plan(15);
+select plan(25);
 
 insert into auth.users(id, email, email_confirmed_at)
 values (
@@ -169,6 +169,154 @@ select is(
     where installation_id = '88888888-8888-4888-8888-888888888888'),
   '2000-01-01T00:00:00Z'::timestamptz,
   'failed report insert rolls back the device last_seen_at update'
+);
+
+
+-- Automatic registration uses the same Editor payload identity and is atomic.
+select is(
+  (select device_status from public.auto_register_nexus3d_device_atomically(
+    (select id from public.workspaces where owner_id = '77777777-7777-4777-8777-777777777777'),
+    'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    repeat('f', 64),
+    'TestMaker',
+    'AutoPhone',
+    '13',
+    'Test CPU',
+    'Test GPU',
+    4096,
+    8192,
+    '2.0.0',
+    200,
+    200
+  )),
+  'active',
+  'automatic registration creates an active device'
+);
+
+select is(
+  (select count(*)::integer from public.devices
+    where installation_id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'),
+  1,
+  'automatic registration creates exactly one device record'
+);
+
+select is(
+  (select registration_method from public.devices
+    where installation_id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'),
+  'automatic',
+  'automatic registration preserves the automatic registration method'
+);
+
+select is(
+  (select count(*)::integer from public.device_tokens
+    where token_hash = repeat('f', 64)),
+  1,
+  'automatic registration stores the credential hash atomically'
+);
+
+select is(
+  (select count(*)::integer from public.device_identity_audit
+    where installation_id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+      and action = 'new_installation_registered'),
+  1,
+  'automatic registration writes one identity audit event'
+);
+
+select is(
+  (select was_created from public.auto_register_nexus3d_device_atomically(
+    (select id from public.workspaces where owner_id = '77777777-7777-4777-8777-777777777777'),
+    'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    repeat('f', 64),
+    'TestMaker',
+    'AutoPhone',
+    '13',
+    'Test CPU',
+    'Test GPU',
+    4096,
+    8192,
+    '2.0.0',
+    200,
+    200
+  )),
+  false,
+  'repeat registration with the same identity verifies the existing device'
+);
+
+select is(
+  (select count(*)::integer from public.device_tokens
+    where device_id = (select id from public.devices
+      where installation_id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb')),
+  1,
+  'repeat automatic registration does not create a duplicate credential'
+);
+
+select throws_ok(
+  $select * from public.auto_register_nexus3d_device_atomically(
+    (select id from public.workspaces where owner_id = '77777777-7777-4777-8777-777777777777'),
+    'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    repeat('e', 64),
+    'TestMaker',
+    'AutoPhone',
+    '13',
+    'Test CPU',
+    'Test GPU',
+    4096,
+    8192,
+    '2.0.0',
+    200,
+    200
+  )$,
+  '42501',
+  null,
+  'automatic registration rejects a conflicting device credential'
+);
+
+update public.devices set status = 'archived', archived_at = now()
+ where installation_id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+
+select throws_ok(
+  $select * from public.auto_register_nexus3d_device_atomically(
+    (select id from public.workspaces where owner_id = '77777777-7777-4777-8777-777777777777'),
+    'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    repeat('f', 64),
+    'TestMaker',
+    'AutoPhone',
+    '13',
+    'Test CPU',
+    'Test GPU',
+    4096,
+    8192,
+    '2.0.0',
+    200,
+    200
+  )$,
+  'P0001',
+  null,
+  'automatic registration cannot bypass Owner Admin archive restore'
+);
+
+update public.devices set status = 'revoked', archived_at = null
+ where installation_id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+
+select throws_ok(
+  $select * from public.auto_register_nexus3d_device_atomically(
+    (select id from public.workspaces where owner_id = '77777777-7777-4777-8777-777777777777'),
+    'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    repeat('f', 64),
+    'TestMaker',
+    'AutoPhone',
+    '13',
+    'Test CPU',
+    'Test GPU',
+    4096,
+    8192,
+    '2.0.0',
+    200,
+    200
+  )$,
+  'P0001',
+  null,
+  'automatic registration cannot reactivate a revoked installation'
 );
 
 reset role;
