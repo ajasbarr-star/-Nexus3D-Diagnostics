@@ -262,7 +262,7 @@ select throws_ok(
     repeat('f', 64),
     '11111111-1111-4111-8111-111111111111',
     repeat('8', 64)
-  )$,
+   )$,
   'P0001',
   'recovery_grant_invalid_or_used',
   'same consumed grant cannot authorize a different credential hash'
