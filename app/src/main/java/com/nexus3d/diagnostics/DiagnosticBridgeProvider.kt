@@ -33,7 +33,7 @@ class DiagnosticBridgeProvider : ContentProvider() {
 
     @Synchronized
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle {
-        if (method != "ingestBatch" && method != "ping" && method != "consumeRecoveryGrant") reject("Unsupported bridge method: $method")
+        if (method != "ingestBatch" && method != "ping" && method != "getRecoveryGrant" && method != "ackRecoveryGrant") reject("Unsupported bridge method: $method")
         val appContext = requireNotNull(context)
         val callerUid = Binder.getCallingUid()
         val callerPackages = appContext.packageManager.getPackagesForUid(callerUid).orEmpty()
@@ -45,7 +45,16 @@ class DiagnosticBridgeProvider : ContentProvider() {
         }
 
         val arguments = extras ?: reject("Missing IPC arguments")
-        if (method == "consumeRecoveryGrant") {
+        if (method == "ackRecoveryGrant") {
+            val requestedDeviceId = arguments.getString("deviceId")?.trim().orEmpty()
+            val expectedGrant = arguments.getString("recoveryGrant")?.trim().orEmpty()
+            if (!isUuid(requestedDeviceId) || !expectedGrant.matches(Regex("(?i)^[0-9a-f]{64}$"))) {
+                reject("Invalid recovery grant acknowledgement")
+            }
+            val consumed = DeviceRecoveryGrantStore.consume(appContext, requestedDeviceId, expectedGrant)
+            return Bundle().apply { putBoolean("acknowledged", consumed != null) }
+        }
+        if (method == "getRecoveryGrant") {
             val requestedDeviceId = arguments.getString("deviceId")?.trim().orEmpty()
             if (!isUuid(requestedDeviceId)) reject("Invalid recovery Device ID")
             val registration = runBlocking {
@@ -62,8 +71,8 @@ class DiagnosticBridgeProvider : ContentProvider() {
             ) {
                 reject("The local recovery identity failed integrity verification.")
             }
-            val grant = DeviceRecoveryGrantStore.consume(appContext, requestedDeviceId)
-                ?: reject("No valid, unused recovery grant is prepared for this Device ID. Prepare a new grant in Device Inventory.")
+            val grant = DeviceRecoveryGrantStore.peek(appContext, requestedDeviceId)
+                ?: reject("No valid recovery grant is prepared for this Device ID. Prepare a new grant in Device Inventory.")
             return Bundle().apply {
                 putBoolean("ok", true)
                 putString("deviceId", requestedDeviceId)
