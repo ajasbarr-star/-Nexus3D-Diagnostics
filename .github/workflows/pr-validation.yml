@@ -76,7 +76,7 @@ jobs:
       - name: Start isolated local Supabase stack
         # Email testing is not part of this database suite; omit Inbucket to avoid
         # collisions with the runner's preoccupied default SMTP/POP3 ports.
-        run: supabase start -x inbucket
+        run: supabase start -x mailpit
 
       - name: Run pgTAP database regression tests
         run: supabase test db
