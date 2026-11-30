@@ -73,7 +73,7 @@ export async function readJsonObject(
 }
 
 export async function enforceDeviceRateLimit(
-  admin: { rpc: (name: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { message?: string } | null }> },
+  admin: { rpc: (name: string, args: Record<string, unknown> ) => PromiseLike<{ data: unknown; error: { message?: string } | null }> },
   installationId: string,
   endpoint: string,
   maxRequests: number,
