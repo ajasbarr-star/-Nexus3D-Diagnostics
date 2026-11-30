@@ -24,7 +24,8 @@ Deno.serve(async (req: Request) => {
     .eq("token_hash", tokenHash)
     .is("revoked_at", null)
     .maybeSingle();
-  if (credentialError || !credential || credential.devices.status !== "active") {
+  const linkedDevice = credential?.devices?.[0];
+  if (credentialError || !credential || !linkedDevice || linkedDevice.status !== "active") {
     return jsonResponse({ error: "invalid_or_revoked_device_token" }, 401);
   }
 
@@ -35,7 +36,7 @@ Deno.serve(async (req: Request) => {
   }
   if (JSON.stringify(body).length > 256_000) return jsonResponse({ error: "payload_too_large" }, 413);
 
-  const deviceId = credential.devices.installation_id;
+  const deviceId = linkedDevice.installation_id;
   const rows = [];
   for (const raw of body.events) {
     if (!raw || typeof raw !== "object") return jsonResponse({ error: "invalid_event" }, 400);
