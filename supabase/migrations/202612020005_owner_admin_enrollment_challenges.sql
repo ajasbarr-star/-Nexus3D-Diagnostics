@@ -61,6 +61,10 @@ begin
   -- Serialize rate-limit checks for this target installation.
   perform pg_advisory_xact_lock(hashtextextended(p_installation_id::text, 0));
 
+  -- Serialize the Owner Admin-wide quota too, including requests targeting
+  -- different Installation IDs concurrently.
+  perform pg_advisory_xact_lock(hashtextextended('admin:' || p_created_by_admin_id::text, 0));
+
   if (
     select count(*) from public.nexus3d_auto_enrollment_challenges c
      where c.installation_id = p_installation_id
