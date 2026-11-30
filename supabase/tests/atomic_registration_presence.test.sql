@@ -1,6 +1,6 @@
 begin;
 
-select plan(26);
+select plan(30);
 
 insert into auth.users(id, email, email_confirmed_at)
 values (
@@ -18,6 +18,15 @@ values (
 )
 on conflict (id) do nothing;
 
+insert into public.nexus3d_admin_accounts(auth_user_id, email, role, status)
+values (
+  '77777777-7777-4777-8777-777777777777',
+  'nexus3d-atomic-rpc@example.invalid',
+  'owner_admin',
+  'active'
+)
+on conflict (auth_user_id) do nothing;
+
 -- Auth-user trigger creates a private workspace for the fixture owner.
 insert into public.enrollment_codes(workspace_id, code_hash, expires_at)
 select w.id, repeat('a', 64), now() + interval '10 minutes'
@@ -27,6 +36,32 @@ select w.id, repeat('a', 64), now() + interval '10 minutes'
 insert into public.enrollment_codes(workspace_id, code_hash, expires_at)
 select w.id, repeat('b', 64), now() + interval '10 minutes'
   from public.workspaces w
+ where w.owner_id = '77777777-7777-4777-8777-777777777777';
+
+insert into public.nexus3d_auto_enrollment_challenges(
+  workspace_id, installation_id, created_by_admin_id, code_hash, expires_at
+)
+select w.id,
+       'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+       a.id,
+       repeat('9', 64),
+       now() + interval '10 minutes'
+  from public.workspaces w
+  join public.nexus3d_admin_accounts a
+    on a.auth_user_id = '77777777-7777-4777-8777-777777777777'
+ where w.owner_id = '77777777-7777-4777-8777-777777777777';
+
+insert into public.nexus3d_auto_enrollment_challenges(
+  workspace_id, installation_id, created_by_admin_id, code_hash, expires_at
+)
+select w.id,
+       'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+       a.id,
+       repeat('8', 64),
+       now() + interval '10 minutes'
+  from public.workspaces w
+  join public.nexus3d_admin_accounts a
+    on a.auth_user_id = '77777777-7777-4777-8777-777777777777'
  where w.owner_id = '77777777-7777-4777-8777-777777777777';
 
 set local role service_role;
@@ -186,6 +221,7 @@ select is(
     (select id from public.workspaces where owner_id = '77777777-7777-4777-8777-777777777777'),
     'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
     repeat('f', 64),
+    repeat('9', 64),
     'TestMaker',
     'AutoPhone',
     '13',
@@ -230,11 +266,85 @@ select is(
   'automatic registration writes one identity audit event'
 );
 
+select ok(
+  (select consumed_at is not null
+     from public.nexus3d_auto_enrollment_challenges
+    where code_hash = repeat('9', 64)),
+  'successful new automatic registration consumes its Owner Admin challenge'
+);
+
+select throws_ok(
+  $$select * from public.auto_register_nexus3d_device_atomically(
+    (select id from public.workspaces where owner_id = '77777777-7777-4777-8777-777777777777'),
+    'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+    repeat('1', 64),
+    repeat('9', 64),
+    'TestMaker',
+    'ReplayPhone',
+    '13',
+    'Test CPU',
+    'Test GPU',
+    4096,
+    8192,
+    '2.0.0',
+    200,
+    200
+  )$$,
+  '42501',
+  null,
+  'an already-consumed challenge cannot register another Installation ID'
+);
+
+select throws_ok(
+  $$select * from public.auto_register_nexus3d_device_atomically(
+    (select id from public.workspaces where owner_id = '77777777-7777-4777-8777-777777777777'),
+    'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+    repeat('2', 64),
+    repeat('8', 64),
+    'TestMaker',
+    'WrongTargetPhone',
+    '13',
+    'Test CPU',
+    'Test GPU',
+    4096,
+    8192,
+    '2.0.0',
+    200,
+    200
+  )$$,
+  '42501',
+  null,
+  'a challenge bound to another Installation ID is rejected'
+);
+
+select throws_ok(
+  $$select * from public.auto_register_nexus3d_device_atomically(
+    (select id from public.workspaces where owner_id = '77777777-7777-4777-8777-777777777777'),
+    'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+    repeat('3', 64),
+    null,
+    'TestMaker',
+    'NoChallengePhone',
+    '13',
+    'Test CPU',
+    'Test GPU',
+    4096,
+    8192,
+    '2.0.0',
+    200,
+    200
+  )$$,
+  '42501',
+  null,
+  'a new installation cannot register without an Owner Admin challenge'
+);
+
 select is(
   (select was_created from public.auto_register_nexus3d_device_atomically(
     (select id from public.workspaces where owner_id = '77777777-7777-4777-8777-777777777777'),
     'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
     repeat('f', 64),
+    null,
     'TestMaker',
     'AutoPhone',
     '13',
@@ -263,6 +373,7 @@ select throws_ok(
     (select id from public.workspaces where owner_id = '66666666-6666-4666-8666-666666666666'),
     'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
     repeat('f', 64),
+    null,
     'Attacker',
     'OtherWorkspace',
     '13',
@@ -284,6 +395,7 @@ select throws_ok(
     (select id from public.workspaces where owner_id = '77777777-7777-4777-8777-777777777777'),
     'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
     repeat('e', 64),
+    null,
     'TestMaker',
     'AutoPhone',
     '13',
