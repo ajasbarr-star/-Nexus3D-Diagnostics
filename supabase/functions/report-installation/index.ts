@@ -24,9 +24,19 @@ Deno.serve(async (req: Request) => {
 
   const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
   const tokenHash = await sha256Hex(deviceCode);
-  const { data: device } = await admin.from("devices").select("id, workspace_id, status").eq("installation_id", installationId).maybeSingle();
+  const { data: device, error: deviceLookupError } = await admin.from("devices")
+    .select("id, status").eq("installation_id", installationId).maybeSingle();
+  if (deviceLookupError) {
+    console.error("installation_report_device_lookup_failed", deviceLookupError);
+    return jsonResponse({ error: "report_temporarily_unavailable" }, 503);
+  }
   if (!device || device.status !== "active") return jsonResponse({ error: "device_not_active" }, 401);
-  const { data: credential } = await admin.from("device_tokens").select("token_hash, revoked_at").eq("device_id", device.id).maybeSingle();
+  const { data: credential, error: credentialLookupError } = await admin.from("device_tokens")
+    .select("token_hash, revoked_at").eq("device_id", device.id).maybeSingle();
+  if (credentialLookupError) {
+    console.error("installation_report_credential_lookup_failed", credentialLookupError);
+    return jsonResponse({ error: "report_temporarily_unavailable" }, 503);
+  }
   if (!credential || credential.revoked_at || credential.token_hash !== tokenHash) return jsonResponse({ error: "invalid_device_credential" }, 401);
 
   let withinLimit: boolean;
