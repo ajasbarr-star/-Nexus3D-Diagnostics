@@ -30,7 +30,7 @@ declare
   v_changed boolean := false;
   v_action text;
 begin
-  if p_installation_id is null or p_actor_user_id is null
+  if p_installation_id is null or p_actor_user_id is null or p_target_status is null
      or p_target_status not in ('active', 'archived') then
     raise exception 'invalid_device_archive_request' using errcode = '22023';
   end if;
