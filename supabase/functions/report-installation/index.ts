@@ -1,5 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { corsHeaders, jsonResponse, sha256Hex, isUuid, readJsonObject } from "../_shared/http.ts";
+import { corsHeaders, jsonResponse, sha256Hex, isUuid, readJsonObject, enforceDeviceRateLimit } from "../_shared/http.ts";
 const clean = (v: unknown, max = 120) => typeof v === "string" ? v.trim().slice(0, max) : "";
 
 Deno.serve(async (req: Request) => {
@@ -23,6 +23,15 @@ Deno.serve(async (req: Request) => {
   if (!device || device.status !== "active") return jsonResponse({ error: "device_not_active" }, 401);
   const { data: credential } = await admin.from("device_tokens").select("token_hash, revoked_at").eq("device_id", device.id).maybeSingle();
   if (!credential || credential.revoked_at || credential.token_hash !== tokenHash) return jsonResponse({ error: "invalid_device_credential" }, 401);
+
+  let withinLimit: boolean;
+  try {
+    withinLimit = await enforceDeviceRateLimit(admin, installationId, "report-installation", 30, 60);
+  } catch (rateError) {
+    console.error("installation_report_rate_limit_check_failed", rateError);
+    return jsonResponse({ error: "report_temporarily_unavailable" }, 503);
+  }
+  if (!withinLimit) return jsonResponse({ error: "rate_limited", retryAfterSeconds: 60 }, 429);
 
   const version = clean(body.appVersion, 40) || "unknown";
   const buildNumber = Number.isSafeInteger(body.buildNumber) ? Number(body.buildNumber) : null;
