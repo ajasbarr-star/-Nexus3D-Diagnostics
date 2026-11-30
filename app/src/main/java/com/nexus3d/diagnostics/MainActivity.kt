@@ -341,7 +341,6 @@ internal fun DiagnosticsHome(database: DiagnosticsDatabase, cloudAccountReposito
     DrawerSection("RIT Trace Reports",globalEvents.count{it.source=="RIT_TRACE"}.toString()+" record(s)",leftExpanded=="RIT Trace Reports",{leftExpanded=if(leftExpanded=="RIT Trace Reports")"" else "RIT Trace Reports"}) { DrawerEventList(globalEvents.filter{it.source=="RIT_TRACE"}){e->selectedEvent=e;screen=DiagnosticsScreen.EVENT_DETAILS;leftOpen=false} }
     DrawerSection("Session Reports",globalEvents.count{it.sessionId.isNotBlank()}.toString()+" record(s)",leftExpanded=="Session Reports",{leftExpanded=if(leftExpanded=="Session Reports")"" else "Session Reports"}) { DrawerEventList(globalEvents.filter{it.sessionId.isNotBlank()}){e->selectedEvent=e;screen=DiagnosticsScreen.EVENT_DETAILS;leftOpen=false} }
 }
-                    }
                         DrawerSection("Nexus3D User Reports","Separated by registered user • "+cloudReports.map{it.ownerId}.filter{it.isNotBlank()}.distinct().size+" user(s)",leftExpanded=="Nexus3D User Reports",{leftExpanded=if(leftExpanded=="Nexus3D User Reports")"" else "Nexus3D User Reports"}) {
                             Text("ADMIN-ONLY • EACH USER WORKSPACE IS KEPT SEPARATE",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.primary)
                             val reportsByUser = cloudReports.filter{it.ownerId.isNotBlank()}.groupBy{it.ownerId}.toSortedMap()
@@ -354,6 +353,7 @@ internal fun DiagnosticsHome(database: DiagnosticsDatabase, cloudAccountReposito
                                 }
                             }
                         }
+                    }
                 }
 
                 AnimatedVisibility(rightOpen,Modifier.align(Alignment.CenterEnd),enter=slideInHorizontally(initialOffsetX={it})+fadeIn(),exit=slideOutHorizontally(targetOffsetX={it})+fadeOut()) {
