@@ -156,7 +156,7 @@ revoke all on function public.auto_register_nexus3d_device_atomically(
   uuid, uuid, text, text, text, text, text, text, text, bigint, bigint, text, bigint, bigint
 ) from public, anon, authenticated;
 grant execute on function public.auto_register_nexus3d_device_atomically(
-  uuid, uuid, text, text, text, text, text, text, bigint, bigint, text, bigint, bigint
+  uuid, uuid, text, text, text, text, text, text, text, bigint, bigint, text, bigint, bigint
 ) to service_role;
 
 commit;
