@@ -596,7 +596,7 @@ data class CloudDiagnosticReport(
             java.time.Instant.parse(occurredAt).toEpochMilli()
         }.getOrDefault(0L)
         return DiagnosticEvent(
-            id = eventId.hashCode().toLong(),
+            id = runCatching { java.util.UUID.fromString(eventId).mostSignificantBits }.getOrDefault(eventId.hashCode().toLong()),
             source = source,
             severity = severity,
             title = title,
