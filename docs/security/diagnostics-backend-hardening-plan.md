@@ -9,7 +9,8 @@ This branch is based on the protected Diagnostics branch and contains no live Su
 ### P0 — automatic registration abuse
 - Current `auto-register-device` accepts a caller-selected Installation ID and 64-character Device Code without an Owner Admin-issued enrollment proof.
 - Risk: public inventory pollution and forged telemetry for attacker-created device records. Existing device credentials are not thereby disclosed.
-- Plan: require a short-lived, single-use server-issued enrollment challenge bound to the installation ID and workspace; consume it atomically with device + credential + audit creation. Add per-source/IP and workspace quotas where supported, and audit rejected/accepted enrollment attempts without storing raw secrets.
+- Additional correction implemented in this branch: an existing Installation ID is now rejected if a registration request presents a different workspace, even when the caller has the matching device credential. A dedicated pgTAP regression test covers the cross-workspace attempt.
+- Remaining plan: require a short-lived, single-use server-issued enrollment challenge bound to the installation ID and workspace; consume it atomically with device + credential + audit creation. Add per-source/IP and workspace quotas where supported, and audit rejected/accepted enrollment attempts without storing raw secrets.
 - Do not silently remove automatic registration until Editor compatibility and the approved enrollment UX are verified.
 
 ### P0 — one-time enrollment registration atomicity
