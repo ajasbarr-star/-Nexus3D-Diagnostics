@@ -277,12 +277,34 @@ begin
    where c.id = v_challenge.id
    for update;
 
-  if not found or v_challenge.consumed_at is not null then
+  if not found then
     raise exception 'recovery_grant_invalid_or_used' using errcode = 'P0001';
   end if;
 
   if v_device.installation_id <> p_installation_id then
     raise exception 'recovery_device_mismatch' using errcode = 'P0001';
+  end if;
+
+  -- Idempotent acknowledgement/retry path: after a successful rotation the
+  -- challenge is consumed. Permit only the exact same device and token hash
+  -- that the first transaction persisted. Any different retry remains rejected.
+  if v_challenge.consumed_at is not null then
+    if v_device.status <> 'active' then
+      raise exception 'recovery_grant_invalid_or_used' using errcode = 'P0001';
+    end if;
+
+    select * into v_token
+      from public.device_tokens t
+     where t.device_id = v_device.id
+     for update;
+
+    if not found or v_token.revoked_at is not null
+       or v_token.token_hash <> p_new_token_hash then
+      raise exception 'recovery_grant_invalid_or_used' using errcode = 'P0001';
+    end if;
+
+    return query select v_device.installation_id, v_device.id, 'active'::text;
+    return;
   end if;
 
   if v_challenge.expires_at <= now() then
