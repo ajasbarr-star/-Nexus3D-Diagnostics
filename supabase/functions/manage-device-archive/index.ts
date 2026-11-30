@@ -1,5 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { corsHeaders, isUuid, jsonResponse } from "../_shared/http.ts";
+import { corsHeaders, isUuid, jsonResponse, readJsonObject } from "../_shared/http.ts";
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -28,16 +28,9 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ error: "configured_owner_admin_required" }, 403);
   }
 
-  let body: Record<string, unknown>;
-  try {
-    const parsed = await req.json();
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      return jsonResponse({ error: "invalid_json" }, 400);
-    }
-    body = parsed as Record<string, unknown>;
-  } catch {
-    return jsonResponse({ error: "invalid_json" }, 400);
-  }
+  const parsedBody = await readJsonObject(req, 16_384);
+  if (!parsedBody.ok) return jsonResponse({ error: parsedBody.error }, parsedBody.status);
+  const body = parsedBody.value;
 
   const installationId = body.installationId;
   const action = body.action;
