@@ -1,6 +1,6 @@
 begin;
 
-select plan(32);
+select plan(34);
 
 insert into auth.users(id, email, email_confirmed_at)
 values (
@@ -58,6 +58,19 @@ select w.id,
        'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
        a.id,
        repeat('8', 64),
+       now() + interval '10 minutes'
+  from public.workspaces w
+  join public.nexus3d_admin_accounts a
+    on a.auth_user_id = '77777777-7777-4777-8777-777777777777'
+ where w.owner_id = '77777777-7777-4777-8777-777777777777';
+
+insert into public.nexus3d_auto_enrollment_challenges(
+  workspace_id, installation_id, created_by_admin_id, code_hash, expires_at
+)
+select w.id,
+       'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+       a.id,
+       repeat('4', 64),
        now() + interval '10 minutes'
   from public.workspaces w
   join public.nexus3d_admin_accounts a
@@ -290,6 +303,39 @@ select ok(
      from public.nexus3d_auto_enrollment_challenges
     where code_hash = repeat('9', 64)),
   'successful new automatic registration consumes its Owner Admin challenge'
+);
+
+select throws_ok(
+  $$select * from public.auto_register_nexus3d_device_atomically(
+    (select id from public.workspaces where owner_id = '77777777-7777-4777-8777-777777777777'),
+    'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+    repeat('f', 64),
+    repeat('4', 64),
+    'TestMaker',
+    'RollbackPhone',
+    '13',
+    'Test CPU',
+    'Test GPU',
+    4096,
+    8192,
+    '2.0.0',
+    200,
+    200
+  )$$,
+  '23505',
+  null,
+  'token insertion failure rolls back new device and challenge consumption'
+);
+
+select ok(
+  (select consumed_at is null
+     from public.nexus3d_auto_enrollment_challenges
+    where code_hash = repeat('4', 64))
+  and not exists (
+    select 1 from public.devices
+     where installation_id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+  ),
+  'failed atomic registration leaves its challenge unused and no device record'
 );
 
 select throws_ok(
