@@ -114,9 +114,9 @@ fun DeviceInventoryScreen(
                     }
                 }
             }
-            if (loaded && devices.isEmpty() && error == null && !loading) {
-                Text("No registered Editor installations found yet.")
-                Text("Open Nexus3D Editor, allow cloud diagnostics registration, then refresh this inventory.", style = MaterialTheme.typography.bodySmall)
+            if (loaded && devices.none { it.status.equals("active", ignoreCase = true) } && error == null && !loading) {
+                Text("No active Editor installations found.")
+                Text("New registrations will appear here. Archived installations remain available in the Archived Devices section.", style = MaterialTheme.typography.bodySmall)
             }
             devices.filter { it.status.equals("active", ignoreCase = true) }.forEachIndexed { index, device ->
                 val deviceExpandedKey = "device_${device.id}"
