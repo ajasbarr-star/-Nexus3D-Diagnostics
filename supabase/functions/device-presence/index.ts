@@ -48,6 +48,24 @@ Deno.serve(async (req: Request) => {
   const versionCode = nonNegativeSafeInteger(body.versionCode);
 
   const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
+  const deviceCodeHash = await sha256Hex(deviceCode);
+  const { data: registeredDevice, error: deviceLookupError } = await admin
+    .from("devices")
+    .select("id,status,device_tokens!inner(token_hash,revoked_at)")
+    .eq("installation_id", installationId)
+    .maybeSingle();
+  if (deviceLookupError) {
+    console.error("device_presence_identity_lookup_failed", deviceLookupError);
+    return jsonResponse({ error: "presence_temporarily_unavailable" }, 503);
+  }
+  const linkedToken = Array.isArray(registeredDevice?.device_tokens)
+    ? registeredDevice.device_tokens[0]
+    : registeredDevice?.device_tokens;
+  if (!registeredDevice || registeredDevice.status !== "active" ||
+      linkedToken?.revoked_at !== null || linkedToken?.token_hash !== deviceCodeHash) {
+    return jsonResponse({ error: "device_credential_invalid" }, 401);
+  }
+
   let withinLimit: boolean;
   try {
     withinLimit = await enforceDeviceRateLimit(admin, installationId, "presence", 120, 60);
@@ -57,7 +75,6 @@ Deno.serve(async (req: Request) => {
   }
   if (!withinLimit) return jsonResponse({ error: "rate_limited", retryAfterSeconds: 60 }, 429);
 
-  const deviceCodeHash = await sha256Hex(deviceCode);
   const { data: versionHistoryUpdated, error } = await admin.rpc(
     "update_nexus3d_device_presence_atomically",
     {
