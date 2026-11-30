@@ -24,7 +24,9 @@ Deno.serve(async (req: Request) => {
 
   const installationId = body.installationId;
   const deviceCode = clean(body.deviceCode, 128);
-  if (!isUuid(installationId) || !/^[a-f0-9]{64}$/i.test(deviceCode)) {
+  const enrollmentChallenge = clean(body.enrollmentChallenge, 128);
+  if (!isUuid(installationId) || !/^[a-f0-9]{64}$/i.test(deviceCode)
+      || (enrollmentChallenge !== "" && !/^[a-f0-9]{48}$/i.test(enrollmentChallenge))) {
     return jsonResponse({ error: "invalid_device_identity" }, 400);
   }
 
@@ -38,10 +40,12 @@ Deno.serve(async (req: Request) => {
 
   const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
   const tokenHash = await sha256Hex(deviceCode);
+  const challengeHash = enrollmentChallenge ? await sha256Hex(enrollmentChallenge) : null;
   const { data, error } = await admin.rpc("auto_register_nexus3d_device_atomically", {
     p_workspace_id: workspaceId,
     p_installation_id: installationId,
     p_token_hash: tokenHash,
+    p_enrollment_challenge_hash: challengeHash,
     p_manufacturer: clean(info.manufacturer, 80),
     p_model: clean(info.model, 100),
     p_android_version: clean(info.androidVersion, 40),
@@ -61,6 +65,9 @@ Deno.serve(async (req: Request) => {
     }
     if (message.includes("archived_requires_owner_admin_restore")) {
       return jsonResponse({ error: "device_archived_requires_owner_admin_restore" }, 409);
+    }
+    if (message.includes("enrollment_challenge_required_or_invalid")) {
+      return jsonResponse({ error: "owner_admin_enrollment_challenge_required_or_invalid" }, 403);
     }
     if (message.includes("identity_conflict")) {
       return jsonResponse({ error: "installation_identity_conflict" }, 409);
