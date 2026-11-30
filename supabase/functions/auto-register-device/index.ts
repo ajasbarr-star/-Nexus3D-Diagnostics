@@ -36,6 +36,49 @@ Deno.serve(async (req: Request) => {
     Number.isSafeInteger(value) ? Number(value) : null;
 
   const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
+  const tokenHash = await sha256Hex(deviceCode);
+  const challengeHash = enrollmentChallenge ? await sha256Hex(enrollmentChallenge) : null;
+
+  // Only create a rate-limit row after proving an existing installation
+  // credential or a valid, unconsumed Owner Admin challenge. This prevents
+  // arbitrary unauthenticated Installation IDs from filling the limiter table.
+  const { data: existingDevice, error: existingDeviceError } = await admin
+    .from("devices")
+    .select("id,status,workspace_id,device_tokens!inner(token_hash,revoked_at)")
+    .eq("installation_id", installationId)
+    .maybeSingle();
+  if (existingDeviceError) {
+    console.error("automatic_registration_identity_lookup_failed", existingDeviceError);
+    return jsonResponse({ error: "registration_temporarily_unavailable" }, 503);
+  }
+  let identityProofValid = false;
+  if (existingDevice) {
+    const linkedToken = Array.isArray(existingDevice.device_tokens)
+      ? existingDevice.device_tokens[0]
+      : existingDevice.device_tokens;
+    identityProofValid = existingDevice.status === "active"
+      && linkedToken?.revoked_at === null
+      && linkedToken?.token_hash === tokenHash;
+  } else if (challengeHash) {
+    const { data: challenge, error: challengeError } = await admin
+      .from("nexus3d_auto_enrollment_challenges")
+      .select("id")
+      .eq("workspace_id", workspaceId)
+      .eq("installation_id", installationId)
+      .eq("code_hash", challengeHash)
+      .is("consumed_at", null)
+      .gt("expires_at", new Date().toISOString())
+      .maybeSingle();
+    if (challengeError) {
+      console.error("automatic_registration_challenge_lookup_failed", challengeError);
+      return jsonResponse({ error: "registration_temporarily_unavailable" }, 503);
+    }
+    identityProofValid = !!challenge;
+  }
+  if (!identityProofValid) {
+    return jsonResponse({ error: "invalid_device_identity_or_enrollment_challenge" }, 403);
+  }
+
   let withinLimit: boolean;
   try {
     withinLimit = await enforceDeviceRateLimit(admin, installationId, "auto-register", 20, 60);
@@ -44,9 +87,6 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ error: "registration_temporarily_unavailable" }, 503);
   }
   if (!withinLimit) return jsonResponse({ error: "rate_limited", retryAfterSeconds: 60 }, 429);
-
-  const tokenHash = await sha256Hex(deviceCode);
-  const challengeHash = enrollmentChallenge ? await sha256Hex(enrollmentChallenge) : null;
   const { data, error } = await admin.rpc("auto_register_nexus3d_device_atomically", {
     p_workspace_id: workspaceId,
     p_installation_id: installationId,
