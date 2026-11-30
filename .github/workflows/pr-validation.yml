@@ -19,6 +19,7 @@ on:
       - 'app/**'
       - 'supabase/functions/**'
       - 'supabase/migrations/**'
+      - 'supabase/tests/**'
       - 'supabase/config.toml'
       - '.github/workflows/pr-validation.yml'
 
@@ -65,3 +66,14 @@ jobs:
 
       - name: Run all Edge Function regression tests
         run: deno test --no-check supabase/functions/tests/
+
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Start isolated local Supabase stack
+        run: supabase start
+
+      - name: Run pgTAP database regression tests
+        run: supabase test db
