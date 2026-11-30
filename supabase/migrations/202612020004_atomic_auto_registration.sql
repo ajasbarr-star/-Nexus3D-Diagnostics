@@ -111,7 +111,13 @@ begin
      and installation_id = p_installation_id
      and code_hash = p_enrollment_challenge_hash
      and consumed_at is null
-     and expires_at > now();
+     and expires_at > now()
+     and exists (
+       select 1 from public.nexus3d_admin_accounts a
+        where a.id = public.nexus3d_auto_enrollment_challenges.created_by_admin_id
+          and a.role = 'owner_admin'
+          and a.status = 'active'
+     );
 
   if not found then
     raise exception 'enrollment_challenge_required_or_invalid' using errcode = '42501';
