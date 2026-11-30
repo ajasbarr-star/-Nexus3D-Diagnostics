@@ -51,8 +51,8 @@ class DiagnosticBridgeProvider : ContentProvider() {
             if (!isUuid(requestedDeviceId) || !expectedGrant.matches(Regex("(?i)^[0-9a-f]{64}$"))) {
                 reject("Invalid recovery grant acknowledgement")
             }
-            val consumed = DeviceRecoveryGrantStore.consume(appContext, requestedDeviceId, expectedGrant)
-            return Bundle().apply { putBoolean("acknowledged", consumed != null) }
+            val acknowledged = DeviceRecoveryGrantStore.acknowledge(appContext, requestedDeviceId, expectedGrant)
+            return Bundle().apply { putBoolean("acknowledged", acknowledged) }
         }
         if (method == "getRecoveryGrant") {
             val requestedDeviceId = arguments.getString("deviceId")?.trim().orEmpty()
