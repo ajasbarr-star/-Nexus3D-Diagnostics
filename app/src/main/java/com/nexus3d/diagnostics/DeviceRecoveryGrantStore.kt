@@ -11,6 +11,7 @@ import java.util.Locale
  */
 object DeviceRecoveryGrantStore {
     private const val PREFS = "nexus3d_device_recovery_grants"
+    private const val ACK_HASH_SUFFIX = "_ack_hash"
 
     data class Grant(val installationId: String, val value: String, val expiresAtEpochMs: Long)
 
@@ -51,6 +52,7 @@ object DeviceRecoveryGrantStore {
             .putString("${normalizedId}_iv", encrypted.iv)
             .putString("${normalizedId}_cipher", encrypted.ciphertext)
             .putLong("${normalizedId}_expires", expiresAtMs)
+            .remove(normalizedId + ACK_HASH_SUFFIX)
             .commit()
     }
 
@@ -61,6 +63,58 @@ object DeviceRecoveryGrantStore {
     @Synchronized
     fun consume(context: Context, installationId: String, expectedValue: String? = null): Grant? =
         read(context, installationId, expectedValue, consume = true)
+
+    /**
+     * Acknowledgement is idempotent for the last consumed grant. Only a SHA-256
+     * digest is retained, never the recovery secret itself. A newly saved grant
+     * clears the prior tombstone for that installation.
+     */
+    @Synchronized
+    fun acknowledge(context: Context, installationId: String, expectedValue: String): Boolean {
+        val normalizedId = installationId.lowercase(Locale.ROOT)
+        if (!normalizedId.matches(Regex("^[0-9a-f-]{36}$")) ||
+            !expectedValue.matches(Regex("(?i)^[0-9a-f]{64}$"))
+        ) return false
+
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val ivKey = "${normalizedId}_iv"
+        val cipherKey = "${normalizedId}_cipher"
+        val expiryKey = "${normalizedId}_expires"
+        val iv = prefs.getString(ivKey, null)
+        val ciphertext = prefs.getString(cipherKey, null)
+        val expectedHash = sha256(expectedValue.lowercase(Locale.ROOT))
+        if (iv == null || ciphertext == null) {
+            val priorAck = prefs.getString(normalizedId + ACK_HASH_SUFFIX, null) ?: return false
+            return MessageDigest.isEqual(
+                priorAck.toByteArray(Charsets.US_ASCII),
+                expectedHash.toByteArray(Charsets.US_ASCII)
+            )
+        }
+
+        val expiresAt = prefs.getLong(expiryKey, 0L)
+        if (expiresAt <= System.currentTimeMillis()) {
+            prefs.edit().remove(ivKey).remove(cipherKey).remove(expiryKey).commit()
+            return false
+        }
+        val value = BridgeIdentityCrypto.decrypt(iv, ciphertext) ?: return false
+        if (!MessageDigest.isEqual(
+                value.lowercase(Locale.ROOT).toByteArray(Charsets.US_ASCII),
+                expectedValue.lowercase(Locale.ROOT).toByteArray(Charsets.US_ASCII)
+            )
+        ) return false
+
+        return prefs.edit()
+            .remove(ivKey)
+            .remove(cipherKey)
+            .remove(expiryKey)
+            .putString(normalizedId + ACK_HASH_SUFFIX, expectedHash)
+            .commit()
+    }
+
+    private fun sha256(value: String): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(value.toByteArray(Charsets.US_ASCII))
+            .joinToString("") { "%02x".format(it) }
 
     private fun read(
         context: Context,
