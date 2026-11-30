@@ -342,6 +342,18 @@ internal fun DiagnosticsHome(database: DiagnosticsDatabase, cloudAccountReposito
     DrawerSection("Session Reports",globalEvents.count{it.sessionId.isNotBlank()}.toString()+" record(s)",leftExpanded=="Session Reports",{leftExpanded=if(leftExpanded=="Session Reports")"" else "Session Reports"}) { DrawerEventList(globalEvents.filter{it.sessionId.isNotBlank()}){e->selectedEvent=e;screen=DiagnosticsScreen.EVENT_DETAILS;leftOpen=false} }
 }
                     }
+                        DrawerSection("Nexus3D User Reports","Separated by registered user • "+cloudReports.map{it.ownerId}.filter{it.isNotBlank()}.distinct().size+" user(s)",leftExpanded=="Nexus3D User Reports",{leftExpanded=if(leftExpanded=="Nexus3D User Reports")"" else "Nexus3D User Reports"}) {
+                            Text("ADMIN-ONLY • EACH USER WORKSPACE IS KEPT SEPARATE",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.primary)
+                            val reportsByUser = cloudReports.filter{it.ownerId.isNotBlank()}.groupBy{it.ownerId}.toSortedMap()
+                            if(reportsByUser.isEmpty() && !cloudReportsLoading) Text("No user reports are available in the cloud yet.")
+                            reportsByUser.forEach { (ownerId, userReports) ->
+                                val userSection = "user_reports_"+ownerId
+                                val userName = userReports.firstOrNull()?.workspaceName?.ifBlank { "Nexus3D User" } ?: "Nexus3D User"
+                                DrawerSection(userName,userReports.size.toString()+" report(s) • Owner ID "+ownerId.take(8),leftExpanded==userSection,{leftExpanded=if(leftExpanded==userSection)"" else userSection}) {
+                                    DrawerEventList(userReports.map{it.asDiagnosticEvent()}){e->selectedEvent=e;screen=DiagnosticsScreen.EVENT_DETAILS;leftOpen=false}
+                                }
+                            }
+                        }
                 }
 
                 AnimatedVisibility(rightOpen,Modifier.align(Alignment.CenterEnd),enter=slideInHorizontally(initialOffsetX={it})+fadeIn(),exit=slideOutHorizontally(targetOffsetX={it})+fadeOut()) {
