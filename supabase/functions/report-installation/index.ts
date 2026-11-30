@@ -33,17 +33,33 @@ Deno.serve(async (req: Request) => {
   }
   if (!withinLimit) return jsonResponse({ error: "rate_limited", retryAfterSeconds: 60 }, 429);
 
-  const version = clean(body.appVersion, 40) || "unknown";
-  const buildNumber = Number.isSafeInteger(body.buildNumber) ? Number(body.buildNumber) : null;
-  const versionCode = Number.isSafeInteger(body.versionCode) ? Number(body.versionCode) : null;
+  const version = clean(body.appVersion, 40);
+  const buildNumber = Number.isSafeInteger(body.buildNumber) && Number(body.buildNumber) >= 0
+    ? Number(body.buildNumber)
+    : null;
+  const versionCode = Number.isSafeInteger(body.versionCode) && Number(body.versionCode) >= 0
+    ? Number(body.versionCode)
+    : null;
   const releaseId = isUuid(body.releaseId) ? body.releaseId : null;
-  const info = body.deviceInfo && typeof body.deviceInfo === "object" ? body.deviceInfo as Record<string, unknown> : {};
+  const info = body.deviceInfo && typeof body.deviceInfo === "object" && !Array.isArray(body.deviceInfo)
+    ? body.deviceInfo as Record<string, unknown>
+    : {};
+  const manufacturer = clean(info.manufacturer, 80);
+  const model = clean(info.model, 100);
+  const androidVersion = clean(info.androidVersion, 40);
   const now = new Date().toISOString();
-  const { error: updateError } = await admin.from("devices").update({
-    app_version: version, app_build_number: buildNumber, app_version_code: versionCode,
-    manufacturer: clean(info.manufacturer, 80), model: clean(info.model, 100),
-    android_version: clean(info.androidVersion, 40), last_seen_at: now
-  }).eq("id", device.id);
+
+  // Sparse reports must never erase hardware/version data already collected
+  // from this installation. Only update fields actually supplied and valid.
+  const devicePatch: Record<string, unknown> = { last_seen_at: now };
+  if (version) devicePatch.app_version = version;
+  if (buildNumber !== null) devicePatch.app_build_number = buildNumber;
+  if (versionCode !== null) devicePatch.app_version_code = versionCode;
+  if (manufacturer) devicePatch.manufacturer = manufacturer;
+  if (model) devicePatch.model = model;
+  if (androidVersion) devicePatch.android_version = androidVersion;
+
+  const { error: updateError } = await admin.from("devices").update(devicePatch).eq("id", device.id);
   if (updateError) return jsonResponse({ error: "device_update_failed" }, 500);
 
   if (releaseId) {
