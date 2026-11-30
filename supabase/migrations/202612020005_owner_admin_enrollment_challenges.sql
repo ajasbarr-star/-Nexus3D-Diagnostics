@@ -18,6 +18,12 @@ create table if not exists public.nexus3d_auto_enrollment_challenges (
 create index if not exists nexus3d_auto_enrollment_challenges_installation_recent_idx
   on public.nexus3d_auto_enrollment_challenges(installation_id, created_at desc);
 
+create index if not exists nexus3d_auto_enrollment_challenges_admin_recent_idx
+  on public.nexus3d_auto_enrollment_challenges(created_by_admin_id, created_at desc);
+
+create index if not exists nexus3d_auto_enrollment_challenges_expiry_idx
+  on public.nexus3d_auto_enrollment_challenges(expires_at);
+
 alter table public.nexus3d_auto_enrollment_challenges enable row level security;
 revoke all on public.nexus3d_auto_enrollment_challenges from public, anon, authenticated;
 grant select, insert, update, delete on public.nexus3d_auto_enrollment_challenges to service_role;
@@ -58,6 +64,12 @@ begin
   if not exists (select 1 from public.workspaces w where w.id = p_workspace_id) then
     raise exception 'enrollment_workspace_not_found' using errcode = 'P0001';
   end if;
+
+  -- Opportunistic bounded-retention cleanup. Keep recent hashes for audit/debug,
+  -- but remove expired/consumed challenge rows older than 30 days.
+  delete from public.nexus3d_auto_enrollment_challenges
+   where created_at < now() - interval '30 days'
+     and (consumed_at is not null or expires_at <= now());
 
   -- Serialize rate-limit checks for this target installation.
   perform pg_advisory_xact_lock(hashtextextended(p_installation_id::text, 0));
