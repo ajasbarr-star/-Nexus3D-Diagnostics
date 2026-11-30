@@ -115,11 +115,11 @@ values
 set local role service_role;
 
 select throws_ok(
-  $select * from public.set_nexus3d_device_archive_status(
+  $q$select * from public.set_nexus3d_device_archive_status(
     '11111111-1111-4111-8111-111111111111',
     'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
     'archived'
-  )$,
+  )$q$,
   '42501',
   'active_owner_admin_consent_required',
   'non-admin actor cannot archive a device'
