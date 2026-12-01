@@ -133,12 +133,13 @@ Deno.serve(async (req: Request) => {
   }
 
   const setupCode = typeof body.setupCode === "string" ? body.setupCode.trim() : "";
-  if (setupCode.length < 20 || setupCode.length > 256) {
-    return jsonResponse({ error: "invalid_setup_code" }, 400);
+  if (!setupCode) {
+    return jsonResponse({ error: "setup_code_required" }, 400);
   }
 
-  // Rate-limit only actual setup-code submissions after all identity, email,
-  // and consent checks. The bucket is keyed by the verified Supabase Auth user.
+  // Rate-limit every non-empty setup-code submission, including malformed
+  // lengths, after identity, email, and consent checks. The bucket is keyed
+  // by the verified Supabase Auth user.
   const { data: setupAttemptAllowed, error: setupAttemptError } = await admin.rpc(
     "consume_nexus3d_owner_admin_setup_attempt",
     {
@@ -153,6 +154,18 @@ Deno.serve(async (req: Request) => {
   }
   if (setupAttemptAllowed !== true) {
     return jsonResponse({ error: "setup_rate_limited" }, 429);
+  }
+
+  if (setupCode.length < 20 || setupCode.length > 256) {
+    const { error: malformedAuditError } = await admin.rpc("record_nexus3d_owner_admin_security_event", {
+      p_auth_user_id: user.id,
+      p_event_type: "owner_admin_setup_code_rejected",
+    });
+    if (malformedAuditError) {
+      console.error("owner_admin_setup_malformed_audit_failed", malformedAuditError);
+      return jsonResponse({ error: "security_audit_unavailable" }, 503);
+    }
+    return jsonResponse({ error: "invalid_setup_code" }, 403);
   }
 
   const submittedHash = await sha256Hex(setupCode);
