@@ -12,6 +12,7 @@ on:
       - 'supabase/migrations/**'
       - 'supabase/tests/**'
       - 'supabase/config.toml'
+      - '.github/scripts/**'
       - '.github/workflows/pr-validation.yml'
   pull_request:
     branches:
