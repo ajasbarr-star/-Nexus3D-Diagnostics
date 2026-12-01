@@ -1,6 +1,6 @@
 begin;
 
-select plan(14);
+select plan(9);
 
 select ok(
   not has_function_privilege('anon', 'public.cleanup_nexus3d_security_retention()', 'EXECUTE'),
