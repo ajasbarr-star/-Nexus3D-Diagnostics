@@ -111,7 +111,8 @@ begin
       v_now, case when p_event_type = 'failed' then left(coalesce(p_failure_reason, ''), 500) else null end
     )
     on conflict (release_id, device_id) do update
-      set download_status = excluded.download_status,
+      set workspace_id = excluded.workspace_id,
+          download_status = excluded.download_status,
           installed_version = excluded.installed_version,
           installed_version_code = excluded.installed_version_code,
           installed_build_number = excluded.installed_build_number,
