@@ -24,7 +24,9 @@ Deno.serve(async (req: Request) => {
     .eq("token_hash", tokenHash)
     .is("revoked_at", null)
     .maybeSingle();
-  const linkedDevice = credential?.devices?.[0];
+  const linkedDevice = Array.isArray(credential?.devices)
+    ? credential.devices[0]
+    : credential?.devices;
   if (credentialError || !credential || !linkedDevice || linkedDevice.status !== "active") {
     return jsonResponse({ error: "invalid_or_revoked_device_token" }, 401);
   }
