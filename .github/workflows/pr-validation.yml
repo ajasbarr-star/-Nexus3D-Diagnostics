@@ -107,4 +107,48 @@ jobs:
           $$;
           DROP TABLE public.nexus3d_device_api_rate_limit_concurrency_probe;
           SQL
+
+      - name: Verify concurrent Owner Admin setup-code rate limiting
+        run: |
+          DB_URL="$(supabase status -o env | sed -n 's/^DB_URL="\\(.*\\)"$/\\1/p')"
+          test -n "$DB_URL"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO auth.users(id, email, email_confirmed_at)
+          VALUES ('a3333333-3333-4333-8333-333333333333', 'owner-setup-concurrency@example.invalid', now())
+          ON CONFLICT (id) DO NOTHING;
+          DROP TABLE IF EXISTS public.nexus3d_owner_admin_setup_rate_limit_concurrency_probe;
+          CREATE TABLE public.nexus3d_owner_admin_setup_rate_limit_concurrency_probe(allowed boolean NOT NULL);
+          DELETE FROM public.nexus3d_owner_admin_setup_rate_limits
+           WHERE auth_user_id='a3333333-3333-4333-8333-333333333333';
+          DELETE FROM public.nexus3d_security_events
+           WHERE actor_auth_user_id='a3333333-3333-4333-8333-333333333333';
+          SQL
+          pgbench -n -c 8 -j 8 -t 10 -f .github/scripts/owner_admin_setup_rate_limit_concurrency.sql "$DB_URL"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $
+          BEGIN
+            IF (SELECT count(*) FROM public.nexus3d_owner_admin_setup_rate_limit_concurrency_probe) <> 80 THEN
+              RAISE EXCEPTION 'expected 80 concurrent setup-code attempts';
+            END IF;
+            IF (SELECT count(*) FROM public.nexus3d_owner_admin_setup_rate_limit_concurrency_probe WHERE allowed) <> 5 THEN
+              RAISE EXCEPTION 'expected exactly 5 allowed setup-code attempts';
+            END IF;
+            IF (SELECT attempt_count FROM public.nexus3d_owner_admin_setup_rate_limits
+                WHERE auth_user_id='a3333333-3333-4333-8333-333333333333') <> 80 THEN
+              RAISE EXCEPTION 'setup-code rate-limit counter lost concurrent increments';
+            END IF;
+            IF (SELECT count(*) FROM public.nexus3d_security_events
+                WHERE actor_auth_user_id='a3333333-3333-4333-8333-333333333333'
+                  AND event_type='owner_admin_setup_attempt') <> 5 THEN
+              RAISE EXCEPTION 'expected five permitted-attempt audit events';
+            END IF;
+            IF (SELECT count(*) FROM public.nexus3d_security_events
+                WHERE actor_auth_user_id='a3333333-3333-4333-8333-333333333333'
+                  AND event_type='owner_admin_setup_rate_limited') <> 1 THEN
+              RAISE EXCEPTION 'expected one rate-limit audit event per window';
+            END IF;
+          END
+          $;
+          DROP TABLE public.nexus3d_owner_admin_setup_rate_limit_concurrency_probe;
+          SQL
 # Trigger branch validation after the latest pgTAP delimiter correction.
