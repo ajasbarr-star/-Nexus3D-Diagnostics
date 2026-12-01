@@ -137,9 +137,44 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ error: "invalid_setup_code" }, 400);
   }
 
+  // Rate-limit only actual setup-code submissions after all identity, email,
+  // and consent checks. The bucket is keyed by the verified Supabase Auth user.
+  const { data: setupAttemptAllowed, error: setupAttemptError } = await admin.rpc(
+    "consume_nexus3d_owner_admin_setup_attempt",
+    {
+      p_auth_user_id: user.id,
+      p_max_attempts: 5,
+      p_window_seconds: 900,
+    },
+  );
+  if (setupAttemptError) {
+    console.error("owner_admin_setup_rate_limit_failed", setupAttemptError);
+    return jsonResponse({ error: "admin_registration_temporarily_unavailable" }, 503);
+  }
+  if (setupAttemptAllowed !== true) {
+    return jsonResponse({ error: "setup_rate_limited" }, 429);
+  }
+
   const submittedHash = await sha256Hex(setupCode);
   if (!constantTimeEqual(submittedHash, setupCodeHash)) {
+    const { error: auditError } = await admin.rpc("record_nexus3d_owner_admin_security_event", {
+      p_auth_user_id: user.id,
+      p_event_type: "owner_admin_setup_code_rejected",
+    });
+    if (auditError) {
+      console.error("owner_admin_setup_rejection_audit_failed", auditError);
+      return jsonResponse({ error: "security_audit_unavailable" }, 503);
+    }
     return jsonResponse({ error: "invalid_setup_code" }, 403);
+  }
+
+  const { error: acceptedAuditError } = await admin.rpc("record_nexus3d_owner_admin_security_event", {
+    p_auth_user_id: user.id,
+    p_event_type: "owner_admin_setup_code_accepted",
+  });
+  if (acceptedAuditError) {
+    console.error("owner_admin_setup_acceptance_audit_failed", acceptedAuditError);
+    return jsonResponse({ error: "security_audit_unavailable" }, 503);
   }
 
   const { data: claimed, error: claimError } = await admin.rpc("claim_nexus3d_owner_admin", {
@@ -153,6 +188,13 @@ Deno.serve(async (req: Request) => {
       : claimError.message?.includes("owner_admin_email_not_verified")
         ? "email_not_verified"
         : "owner_admin_registration_failed";
+    if (code === "owner_admin_already_claimed") {
+      const { error: conflictAuditError } = await admin.rpc("record_nexus3d_owner_admin_security_event", {
+        p_auth_user_id: user.id,
+        p_event_type: "owner_admin_setup_claim_conflict",
+      });
+      if (conflictAuditError) console.error("owner_admin_claim_conflict_audit_failed", conflictAuditError);
+    }
     return jsonResponse({ error: code }, code === "owner_admin_already_claimed" ? 409 : 403);
   }
 
