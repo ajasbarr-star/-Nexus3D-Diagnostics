@@ -109,6 +109,7 @@ set search_path = ''
 as $$
 begin
   if p_auth_user_id is null
+     or p_event_type is null
      or p_event_type not in (
        'owner_admin_setup_code_rejected',
        'owner_admin_setup_code_accepted',
