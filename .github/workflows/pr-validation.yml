@@ -110,7 +110,7 @@ jobs:
 
       - name: Verify concurrent Owner Admin setup-code rate limiting
         run: |
-          DB_URL="$(supabase status -o env | sed -n 's/^DB_URL="\\(.*\\)"$/\\1/p')"
+          DB_URL="$(supabase status -o env | sed -n 's/^DB_URL="\(.*\)"$/\1/p')"
           test -n "$DB_URL"
           psql "$DB_URL" -v ON_ERROR_STOP=1 <<'SQL'
           INSERT INTO auth.users(id, email, email_confirmed_at)
