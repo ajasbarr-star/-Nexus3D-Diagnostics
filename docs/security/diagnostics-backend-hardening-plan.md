@@ -33,6 +33,11 @@ This branch is based on the protected Diagnostics branch and contains no live Su
 ### P1 — Owner Admin brute-force controls
 - Add server-side throttling/progressive cooldown and audit events for failed setup-code/Owner Admin enrollment attempts. Avoid locking out the legitimate owner permanently; define recovery and safe reset procedure first.
 
+### P1 — security log and rate-limit retention
+- Implemented on this branch: a service-role-only retention RPC deletes security audit events older than 180 days, inactive device API rate-limit rows older than 7 days, inactive Owner Admin setup-rate-limit rows older than 1 day, and expired/consumed enrollment challenges older than 30 days.
+- Retention cleanup is idempotent and returns per-table deletion counts. pgTAP coverage checks the retention boundaries and preservation of recent records.
+- Operational requirement before production use: schedule `public.cleanup_nexus3d_security_retention()` to run daily through the Supabase Cron facility, then monitor its result. This branch does not enable a production scheduler or execute cleanup against live data.
+
 ### P1 — timestamp validation
 - Implemented in this branch: reject malformed timestamps and timestamps more than five minutes in the future.
 - Historical timestamps remain accepted so legitimate offline report queues can upload later. No arbitrary maximum age is imposed.
