@@ -125,7 +125,7 @@ jobs:
           SQL
           pgbench -n -c 8 -j 8 -t 10 -f .github/scripts/owner_admin_setup_rate_limit_concurrency.sql "$DB_URL"
           psql "$DB_URL" -v ON_ERROR_STOP=1 <<'SQL'
-          DO $
+          DO $$
           BEGIN
             IF (SELECT count(*) FROM public.nexus3d_owner_admin_setup_rate_limit_concurrency_probe) <> 80 THEN
               RAISE EXCEPTION 'expected 80 concurrent setup-code attempts';
@@ -148,7 +148,7 @@ jobs:
               RAISE EXCEPTION 'expected one rate-limit audit event per window';
             END IF;
           END
-          $;
+          $$;
           DROP TABLE public.nexus3d_owner_admin_setup_rate_limit_concurrency_probe;
           SQL
 # Trigger branch validation after the latest pgTAP delimiter correction.
