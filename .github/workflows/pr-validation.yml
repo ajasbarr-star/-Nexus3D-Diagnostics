@@ -76,7 +76,19 @@ jobs:
       - name: Start isolated local Supabase stack
         # Email testing is not part of this database suite; omit Inbucket to avoid
         # collisions with the runner's preoccupied default SMTP/POP3 ports.
-        run: supabase start -x mailpit
+        # Retry transient Docker Hub registry throttling on hosted runners.
+        run: |
+          for attempt in 1 2 3; do
+            if supabase start -x mailpit; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Supabase startup attempt $attempt failed; retrying after backoff."
+              sleep $((attempt * 20))
+            fi
+          done
+          echo "Supabase local stack failed to start after 3 attempts."
+          exit 1
 
       - name: Run pgTAP database regression tests
         run: supabase test db
