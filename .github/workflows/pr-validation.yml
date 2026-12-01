@@ -56,7 +56,19 @@ jobs:
         uses: android-actions/setup-android@v4
 
       - name: Compile Android sources and run JVM unit tests (no APK packaging)
-        run: gradle :app:testDebugUnitTest
+        # Retry transient Maven Central/Google Maven HTTP 429 and network failures.
+        run: |
+          for attempt in 1 2 3; do
+            if gradle :app:testDebugUnitTest; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Gradle validation attempt $attempt failed; retrying after backoff."
+              sleep $((attempt * 15))
+            fi
+          done
+          echo "Android source/JVM validation failed after 3 attempts."
+          exit 1
 
       - name: Set up Deno
         uses: denoland/setup-deno@v2
