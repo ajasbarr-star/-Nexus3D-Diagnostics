@@ -1,6 +1,6 @@
 begin;
 
-select plan(21);
+select plan(23);
 
 insert into auth.users(id, email, email_confirmed_at)
 values
@@ -95,6 +95,22 @@ select is(
       and event_type = 'owner_admin_setup_rate_limited'),
   1,
   'only the first blocked attempt in a window creates a rate-limit event'
+);
+
+update public.nexus3d_owner_admin_setup_rate_limits
+   set window_started_at = now() - interval '16 minutes'
+ where auth_user_id = 'a1111111-1111-4111-8111-111111111111';
+
+select is(
+  public.consume_nexus3d_owner_admin_setup_attempt('a1111111-1111-4111-8111-111111111111', 5, 900),
+  true,
+  'setup-code attempts are allowed again after the 15-minute window expires'
+);
+select is(
+  (select attempt_count::integer from public.nexus3d_owner_admin_setup_rate_limits
+    where auth_user_id = 'a1111111-1111-4111-8111-111111111111'),
+  1,
+  'expired setup-code rate-limit counter resets atomically'
 );
 select lives_ok(
   $$select public.record_nexus3d_owner_admin_security_event(
