@@ -31,7 +31,9 @@ This branch is based on the protected Diagnostics branch and contains no live Su
 - Implemented in this branch: one service-role-only SQL RPC transaction upserts the deduplicated event batch and updates `last_seen_at`. It preserves the existing (device_id,event_id) idempotency key and acknowledges only after transaction success. Older reports are not deleted.
 
 ### P1 — Owner Admin brute-force controls
-- Add server-side throttling/progressive cooldown and audit events for failed setup-code/Owner Admin enrollment attempts. Avoid locking out the legitimate owner permanently; define recovery and safe reset procedure first.
+- Implemented on this branch: setup-code submissions from the verified, email-confirmed, consented Owner Admin identity are limited to 5 attempts per 15-minute window. The limit is enforced atomically in PostgreSQL and is independent per Auth user.
+- Every permitted submission is logged; the first blocked request in each window is logged once to prevent audit-log flooding. Rejected, accepted, malformed-length, and claim-conflict outcomes use an allowlisted event vocabulary. Raw setup codes are never written to the audit log.
+- A blocked user can retry after the 15-minute window expires; no permanent lockout or manual counter reset is required. Concurrent pgbench coverage verifies exactly five allowed attempts from 80 concurrent requests and checks counter integrity.
 
 ### P1 — security log and rate-limit retention
 - Implemented on this branch: a service-role-only retention RPC deletes security audit events older than 180 days, inactive device API rate-limit rows older than 7 days, inactive Owner Admin setup-rate-limit rows older than 1 day, and expired/consumed enrollment challenges older than 30 days.
