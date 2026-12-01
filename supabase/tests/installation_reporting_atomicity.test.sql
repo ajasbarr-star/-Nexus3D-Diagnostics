@@ -49,14 +49,14 @@ create or replace function public.pgtap_fail_installation_event_insert()
 returns trigger
 language plpgsql
 set search_path = ''
-as $
+as $$
 begin
   if new.details = 'force-rollback' then
     raise exception using errcode = 'P0001', message = 'forced_installation_event_failure';
   end if;
   return new;
 end;
-$;
+$$;
 
 create trigger pgtap_fail_installation_event_insert
 before insert on public.installation_events
@@ -149,12 +149,12 @@ select is(
 );
 
 select throws_ok(
-  $select public.record_nexus3d_installation_report_atomically(
+  $$select public.record_nexus3d_installation_report_atomically(
     '15151515-1515-4515-8515-151515151515', repeat('a',64),
     'installed', '2.0.0', 200, 20,
     '16161616-1616-4616-8616-161616161616',
     'force-rollback', null, '{}'::jsonb
-  )$,
+  )$$,
   'P0001',
   'forced_installation_event_failure',
   'event-write failure aborts the complete installation report transaction'
